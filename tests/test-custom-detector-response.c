@@ -7,6 +7,10 @@
 
 #define COMPOUND "C6H12O6" // sweet, sweet sugar
 
+#ifndef CUSTOM_DETECTOR_RESPONSE_DIR
+#define CUSTOM_DETECTOR_RESPONSE_DIR "../custom-detector-response/.libs"
+#endif
+
 gchar *extra_options[4] = {
 	"--with-hdf5-data=xmimsimdata-" COMPOUND ".h5",
 	"--with-solid-angles-data=solid-angles.h5",
@@ -127,7 +131,7 @@ static void test_custom_detector_response_non_existent_plugin(SetupData *data, g
 
 static void test_custom_detector_response_plugin1(SetupData *data, gconstpointer user_data) {
 	GError *error = NULL;
-	data->options->custom_detector_response = g_strdup("../custom-detector-response/.libs/detector-response1." G_MODULE_SUFFIX);
+	data->options->custom_detector_response = g_strdup(CUSTOM_DETECTOR_RESPONSE_DIR "/detector-response1." G_MODULE_SUFFIX);
 	data->line = g_strdup("Entering detector-response1: xmi_detector_convolute_all_custom");
 
 	// write input to file
@@ -173,7 +177,7 @@ static void test_custom_detector_response_plugin1(SetupData *data, gconstpointer
 
 static void test_custom_detector_response_plugin2(SetupData *data, gconstpointer user_data) {
 	GError *error = NULL;
-	data->options->custom_detector_response = g_strdup("../custom-detector-response/.libs/detector-response2." G_MODULE_SUFFIX);
+	data->options->custom_detector_response = g_strdup(CUSTOM_DETECTOR_RESPONSE_DIR "/detector-response2." G_MODULE_SUFFIX);
 	data->line = g_strdup("Entering detector-response2: xmi_detector_convolute_all_custom");
 
 	// write input to file
