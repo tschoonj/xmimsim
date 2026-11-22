@@ -28,7 +28,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #undef XMI_MSIM_HAVE_JSONGLIB
 
-#undef XMI_MSIM_MAC_INTEGRATION
 
 #undef XMI_MSIM_HAVE_GOOGLE_ANALYTICS
 
