@@ -26,9 +26,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmimsim-gui-private.h"
 #include "xmi_gobject.h"
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-#include "xmi_google_analytics.h"
-#endif
 
 struct _XmiMsimGuiXmsiConfigScrolledWindowClass {
 	GtkScrolledWindowClass parent_class;
@@ -646,10 +643,6 @@ static void geometry_help_clicked_cb(XmiMsimGuiXmsiConfigScrolledWindow *self) {
 	gtk_window_set_default_size(GTK_WINDOW(self->cs_window), 1000, gdk_pixbuf_get_height(self->orig_pixbuf) * 1000.0 / gdk_pixbuf_get_width(self->orig_pixbuf));
 	gtk_widget_show_all(self->cs_window);
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "SHOW-GEOMETRY-HELP", NULL, NULL);
-#endif
 }
 
 static void select_outputfile_cb(GtkButton *button, XmiMsimGuiXmsiConfigScrolledWindow *self) {

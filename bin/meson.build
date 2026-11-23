@@ -149,9 +149,6 @@ if gui_enabled
     gui_sources += files('xmimsim-gui-updater.c')
     gui_lib_deps += [json_glib_dep, soup_dep]
   endif
-  if ga_enabled
-    gui_lib_deps += soup_dep
-  endif
   gui_link_args = []
   if os_darwin
     # Cocoa glue: menus, dock and file associations

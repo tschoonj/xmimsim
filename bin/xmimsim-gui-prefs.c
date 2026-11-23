@@ -869,43 +869,6 @@ int xmimsim_gui_get_prefs(int kind, GValue *prefs) {
 				g_value_set_boolean(prefs, TRUE);
 			}
 			break;
-#ifdef HAVE_GOOGLE_ANALYTICS
-		case XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_SHOW_STARTUP_DIALOG:
-			g_value_init(prefs, G_TYPE_BOOLEAN);
-			g_value_set_boolean(prefs, g_key_file_get_boolean(keyfile, "Preferences", "Google Analytics Show Startup Dialog", &error));
-			if (error != NULL) {
-				//error
-				g_warning("Google Analytics Show Startup Dialog not found in preferences file\n");
-				g_key_file_set_boolean(keyfile, "Preferences","Google Analytics Show Startup Dialog", TRUE);
-				//save file
-				prefs_file_contents = g_key_file_to_data(keyfile, NULL, NULL);
-				if(!g_file_set_contents(prefs_file, prefs_file_contents, -1, NULL))
-					return 0;
-				g_free(prefs_file_contents);
-				g_value_set_boolean(prefs, TRUE);
-			}
-			break;
-		case XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_UUID:
-			{
-			g_value_init(prefs, G_TYPE_STRING);
-			gchar *temps = g_key_file_get_string(keyfile, "Preferences", "Google Analytics UUID", &error);
-			if (error != NULL) {
-				//error
-				g_warning("Google Analytics UUID not found in preferences file\n");
-				gchar *uuid = g_uuid_string_random();
-				g_key_file_set_string(keyfile, "Preferences", "Google Analytics UUID", uuid);
-				//save file
-				prefs_file_contents = g_key_file_to_data(keyfile, NULL, NULL);
-				if(!g_file_set_contents(prefs_file, prefs_file_contents, -1, NULL))
-					return 0;
-				g_free(prefs_file_contents);
-				g_value_take_string(prefs, uuid);
-				break;
-			}
-			g_value_take_string(prefs, temps);
-			}
-			break;
-#endif
 		default:
 			g_warning("Unknown preference requested in xmimsim_gui_get_prefs\n");
 			return 0;
@@ -982,14 +945,6 @@ int xmimsim_gui_set_prefs(int kind, const GValue *prefs) {
 		case XMIMSIM_GUI_PREFS_NOTIFICATIONS:
 			g_key_file_set_boolean(keyfile, "Preferences", "Notifications", g_value_get_boolean(prefs));
 			break;
-#ifdef HAVE_GOOGLE_ANALYTICS
-		case XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_SHOW_STARTUP_DIALOG:
-			g_key_file_set_boolean(keyfile, "Preferences","Google Analytics Show Startup Dialog", g_value_get_boolean(prefs));
-			break;
-		case XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_UUID:
-			g_key_file_set_string(keyfile, "Preferences","Google Analytics UUID", g_value_get_string(prefs));
-			break;
-#endif
 		default:
 			g_warning("Unknown preference requested in xmimsim_gui_set_prefs\n");
 			return 0;

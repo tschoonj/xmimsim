@@ -32,9 +32,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmi_main.h"
 #include <string.h>
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-  #include "xmi_google_analytics.h"
-#endif
 
 typedef struct {
 	GtkWidget *window;
@@ -382,10 +379,6 @@ static void xmsi2xrmc_apply_button_clicked_cb(GtkButton *button, gpointer data) 
 		return ;
 	}
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSI2XRMC", NULL);
-#endif
 
 	xmi_main_options *options = xmi_main_options_new();
 	options->use_sum_peaks = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(xt->enable_pileupW)) == TRUE ? 1 : 0;
@@ -507,10 +500,6 @@ static void xmso2xmsi_apply_button_clicked_cb(GtkButton *button, gpointer data) 
 	if (strcmp(outputfile,"(optional)") == 0)
 		outputfile = NULL;
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSO2XMSI", NULL);
-#endif
 
 	gtk_widget_set_sensitive(GTK_WIDGET(xt->apply), FALSE);
 
@@ -574,10 +563,6 @@ static void xmso2csv_apply_button_clicked_cb(GtkButton *button, gpointer data) {
 		convoluted = 1;
 	}
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSO2CSV", NULL);
-#endif
 
 	gtk_widget_set_sensitive(GTK_WIDGET(xt->apply), FALSE);
 
@@ -635,10 +620,6 @@ static void xmso2html_apply_button_clicked_cb(GtkButton *button, gpointer data) 
 		convoluted = 1;
 	}
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSO2HTML", NULL);
-#endif
 
 	gtk_widget_set_sensitive(GTK_WIDGET(xt->apply), FALSE);
 
@@ -698,10 +679,6 @@ static void xmso2spe_apply_button_clicked_cb(GtkButton *button, gpointer data) {
 
 	int interaction_number = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(xt->spinner));
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSO2SPE", NULL);
-#endif
 
 	gtk_widget_set_sensitive(GTK_WIDGET(xt->apply), FALSE);
 
@@ -798,10 +775,6 @@ static void xmsa2xmso_apply_button_clicked_cb(GtkButton *button, gpointer data) 
 		fprintf(stderr,"Neither button is active. Should not occur\n");
 	}
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "USE-TOOLS", "XMSA2XMSO", NULL);
-#endif
 
 	gtk_widget_set_sensitive(GTK_WIDGET(xt->apply), FALSE);
 

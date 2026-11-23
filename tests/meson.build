@@ -62,9 +62,6 @@ tests = {
 if gui_enabled
   tests += {'test-gui-utils-get-solid-angle-from-slits': {'dependencies': [libxmimsim_gui_dep]}}
 endif
-if ga_enabled
-  tests += {'test-google-analytics-tracker': {}}
-endif
 if opencl_dep.found()
   tests += {'test-xmimsim-cl': {'depends': [xmimsim_cl], 'c_args': [
     '-DXMIMSIM_CL_LIB="@0@"'.format(meson.project_build_root() / 'src'),
