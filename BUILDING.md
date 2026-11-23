@@ -10,6 +10,10 @@ libxml2, libxslt, HDF5, [xraylib](https://github.com/tschoonj/xraylib) with its
 Fortran 2003 bindings (>= 4.0), and [easyRNG](https://github.com/tschoonj/easyRNG)
 (built with Fortran support).
 
+xraylib and easyRNG are rarely packaged; `.github/scripts/build-deps.sh <prefix>`
+builds both from git into `<prefix>` (add `--gui` for gtkmm-plplot 2.5 too), as
+the CI does. Then add `<prefix>/lib/pkgconfig` to `PKG_CONFIG_PATH`.
+
 Optional: gtkmm-plplot-2.0 and libpeas-2 (GUI), gobject-introspection
 (Python bindings), OpenCL, Metal (macOS), MPI, json-glib and libsoup-3.0 (update
 checker; libsoup also lets the test suite download its data).
