@@ -26,7 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmi_gobject.h"
 #include "xmimsim-gui-private.h"
 #include "xmimsim-gui-plugins-engine.h"
-#include <libpeas/peas.h>
+#include <libpeas.h>
 
 
 class Plot2DSources : public Gtk::PLplot::Plot2D {
@@ -71,21 +71,21 @@ static void xmi_msim_gui_sources_dialog_finalize(GObject *gobject) {
 static void xmi_msim_gui_sources_dialog_dispose(GObject *gobject) {
 	XmiMsimGuiSourcesDialog *self = XMI_MSIM_GUI_SOURCES_DIALOG(gobject);
 
-	peas_engine_garbage_collect(PEAS_ENGINE(xmi_msim_gui_plugins_engine_get_default()));
+	peas_engine_garbage_collect(xmi_msim_gui_plugins_engine_get_default());
 
 	g_clear_object(&self->extensions);
 
-	peas_engine_garbage_collect(PEAS_ENGINE(xmi_msim_gui_plugins_engine_get_default()));
+	peas_engine_garbage_collect(xmi_msim_gui_plugins_engine_get_default());
 
 	G_OBJECT_CLASS(xmi_msim_gui_sources_dialog_parent_class)->dispose(gobject);
 }
 
-static void extension_added(PeasExtensionSet *extensions, PeasPluginInfo *info, PeasExtension *exten, XmiMsimGuiSourcesDialog *dialog) {
-	peas_activatable_activate(PEAS_ACTIVATABLE(exten));
+static void extension_added(PeasExtensionSet *extensions, PeasPluginInfo *info, GObject *exten, XmiMsimGuiSourcesDialog *dialog) {
+	xmi_msim_gui_source_abstract_activate(XMI_MSIM_GUI_SOURCE_ABSTRACT(exten));
 }
 
-static void extension_removed(PeasExtensionSet *extensions, PeasPluginInfo *info, PeasExtension *exten, XmiMsimGuiSourcesDialog *dialog) {
-	peas_activatable_deactivate(PEAS_ACTIVATABLE(exten));
+static void extension_removed(PeasExtensionSet *extensions, PeasPluginInfo *info, GObject *exten, XmiMsimGuiSourcesDialog *dialog) {
+	xmi_msim_gui_source_abstract_deactivate(XMI_MSIM_GUI_SOURCE_ABSTRACT(exten));
 }
 
 static void switch_page_cb(GtkNotebook *notebook, XmiMsimGuiSourceAbstract *source, guint page_num, XmiMsimGuiSourcesDialog *dialog) {
@@ -96,9 +96,9 @@ static void xmi_msim_gui_sources_dialog_constructed(GObject *obj) {
 	XmiMsimGuiSourcesDialog *dialog = XMI_MSIM_GUI_SOURCES_DIALOG(obj);
 
 	dialog->extensions = peas_extension_set_new(
-		PEAS_ENGINE(xmi_msim_gui_plugins_engine_get_default ()),
+		xmi_msim_gui_plugins_engine_get_default(),
 		XMI_MSIM_GUI_TYPE_SOURCE_ABSTRACT,
-		"object", dialog, 
+		"dialog", dialog,
 		"xmi-input-current", dialog->current,
 		NULL);
 	g_signal_connect(dialog->extensions,

@@ -10,7 +10,7 @@ libxml2, libxslt, HDF5, [xraylib](https://github.com/tschoonj/xraylib) with its
 Fortran 2003 bindings (>= 4.0), and [easyRNG](https://github.com/tschoonj/easyRNG)
 (built with Fortran support).
 
-Optional: gtkmm-plplot-2.0 and libpeas-1.0 (GUI), gobject-introspection
+Optional: gtkmm-plplot-2.0 and libpeas-2 (GUI), gobject-introspection
 (Python bindings), OpenCL, Metal (macOS), MPI, json-glib and libsoup-3.0 (update
 checker; libsoup also lets the test suite download its data).
 
@@ -45,11 +45,16 @@ export PKG_CONFIG_PATH="/path/to/xraylib-and-easyRNG/lib/pkgconfig:$PKG_CONFIG_P
 meson setup build --prefix="$HOME/xmimsim"
 ```
 
+Optional extras from Homebrew: `libsoup` (test data downloads), `json-glib` and
+`libsoup` (update checker), `gobject-introspection` and `pygobject3` (Python
+bindings), `gtk+3` and `libpeas` (GUI). The GUI also needs gtkmm-plplot-2.0,
+which is not in Homebrew core.
+
 ## Options
 
 | Option | Default | |
 |---|---|---|
-| `gui` | auto | GTK3 interface (gtkmm-plplot-2.0, libpeas-1.0) |
+| `gui` | auto | GTK3 interface (gtkmm-plplot-2.0, libpeas-2) |
 | `introspection` | auto | GObject introspection data (Python bindings) |
 | `opencl` | auto | OpenCL solid angle plug-in |
 | `metal` | auto | Metal solid angle plug-in (macOS) |

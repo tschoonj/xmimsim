@@ -66,7 +66,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 struct _XmiMsimGuiApplication {
 	GtkApplication parent_instance;
-	XmiMsimGuiPluginsEngine *engine;
+	PeasEngine *engine;
 #ifdef __APPLE__
 	XmiMsimGuiOSXApplicationDelegate *delegate;
 #endif
