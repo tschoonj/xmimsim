@@ -128,7 +128,7 @@ have += {'LIBSOUP': soup_dep.found()}
 gui_deps = []
 gui_enabled = false
 if not get_option('gui').disabled()
-  add_languages('cpp', required: get_option('gui'))
+  add_languages('cpp', required: get_option('gui'), native: false)
   gtkmm_plplot_dep = dependency('gtkmm-plplot-2.0', version: '>= 2.4', required: get_option('gui'))
   peas_dep = dependency('libpeas-2', version: '>= 2.0', required: get_option('gui'))
   gtk_dep = dependency('gtk+-3.0', required: get_option('gui'))
@@ -136,7 +136,7 @@ if not get_option('gui').disabled()
     gui_enabled = true
     gui_deps = [gtkmm_plplot_dep, peas_dep, gtk_dep]
     if os_darwin
-      add_languages('objc', required: true)
+      add_languages('objc', required: true, native: false)
     endif
   endif
 endif
@@ -186,11 +186,24 @@ have += {'OPENCL': opencl_dep.found()}
 
 metal_dep = dependency('', required: false)
 if os_darwin and not get_option('metal').disabled()
-  add_languages('objc', required: get_option('metal'))
+  add_languages('objc', required: get_option('metal'), native: false)
   metal_dep = dependency('appleframeworks', modules: ['Metal', 'Foundation'],
                          required: get_option('metal'))
   xcrun = find_program('xcrun', required: get_option('metal'))
-  if not xcrun.found()
+  # The Metal shader compiler comes with Xcode, not with the Command Line
+  # Tools (and from Xcode 26 on it is a separate download:
+  # xcodebuild -downloadComponent MetalToolchain)
+  metal_compiler_ok = false
+  if xcrun.found()
+    metal_compiler_ok = (
+      run_command(xcrun, '--sdk', 'macosx', '-f', 'metal', check: false).returncode() == 0 and
+      run_command(xcrun, '--sdk', 'macosx', '-f', 'metallib', check: false).returncode() == 0)
+  endif
+  if not metal_compiler_ok
+    if get_option('metal').enabled()
+      error('The Metal shader compiler was not found: install Xcode (and its Metal toolchain)')
+    endif
+    message('Metal shader compiler not found (it needs Xcode): building without the Metal plug-in')
     metal_dep = dependency('', required: false)
   endif
 elif get_option('metal').enabled()

@@ -16,6 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include <config.h>
+#include "xmi_private.h"
 #include <math.h>
 #include <unistd.h>
 
@@ -25,6 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #endif
 #include <stdio.h>
 #include <glib.h>
+#include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <stdlib.h>
 #include <assert.h>
@@ -297,7 +299,7 @@ int replace_xml_tag(const char *filename_old, const char *filename_new,  const c
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XMI_XML_PARSE_OPTIONS)) == NULL) {
 		xmlFreeParserCtxt(ctx);
 		return 0;
 	}
@@ -334,7 +336,6 @@ int replace_xml_tag(const char *filename_old, const char *filename_new,  const c
 
 	xmlNodeSetContent(node, BAD_CAST new_value);
 
-	xmlThrDefIndentTreeOutput(2);
 
 	if (xmlSaveFormatFileEnc(filename_new, doc, NULL, 1) == -1) {
 		return 0;
@@ -355,7 +356,7 @@ int remove_xml_tags(const char *filename_old, const char *filename_new,  const c
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XMI_XML_PARSE_OPTIONS)) == NULL) {
 		xmlFreeParserCtxt(ctx);
 		return 0;
 	}
@@ -394,7 +395,6 @@ int remove_xml_tags(const char *filename_old, const char *filename_new,  const c
 	xmlXPathFreeObject(xpathObj);
 	xmlXPathFreeContext(xpathCtx);
 
-	xmlThrDefIndentTreeOutput(2);
 
 	if (xmlSaveFormatFileEnc(filename_new, doc, NULL, 1) == -1) {
 		return 0;
