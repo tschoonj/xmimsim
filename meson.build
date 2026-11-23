@@ -130,7 +130,7 @@ gui_enabled = false
 if not get_option('gui').disabled()
   add_languages('cpp', required: get_option('gui'))
   gtkmm_plplot_dep = dependency('gtkmm-plplot-2.0', version: '>= 2.4', required: get_option('gui'))
-  peas_dep = dependency('libpeas-1.0', version: '>= 1.22.0', required: get_option('gui'))
+  peas_dep = dependency('libpeas-2', version: '>= 2.0', required: get_option('gui'))
   gtk_dep = dependency('gtk+-3.0', required: get_option('gui'))
   if gtkmm_plplot_dep.found() and peas_dep.found() and gtk_dep.found()
     gui_enabled = true
@@ -271,7 +271,7 @@ if gui_enabled
     description: 'XMI-MSIM GTK widgets used by the graphical user interface',
     version: version,
     libraries: '-L${libdir} -lxmimsim-gui -lxmimsim',
-    requires: ['libxmimsim = ' + version, 'gtkmm-plplot-2.0 >= 2.4', 'libpeas-1.0 >= 1.22.0'],
+    requires: ['libxmimsim = ' + version, 'gtkmm-plplot-2.0 >= 2.4', 'libpeas-2 >= 2.0'],
     requires_private: updater_enabled ? ['json-glib-1.0 >= 0.8', 'libsoup-3.0'] : [],
     subdirs: 'xmimsim-gui',
   )

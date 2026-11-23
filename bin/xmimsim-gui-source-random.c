@@ -30,7 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmi_aux.h"
 #include <math.h>
 #include <stdio.h>
-#include <libpeas/peas.h>
+#include <libpeas.h>
 
 struct _XmiMsimGuiSourceRandom
 {
