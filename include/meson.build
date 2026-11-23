@@ -25,9 +25,6 @@ xmimsim_headers = files(
   'xmi_job.h',
   'xmi_batch.h',
 )
-if ga_enabled
-  xmimsim_headers += files('xmi_google_analytics.h')
-endif
 if os_windows
   xmimsim_headers += files('xmi_registry_win.h')
 endif

@@ -2,8 +2,6 @@ option('gui', type: 'feature', value: 'auto',
        description: 'Build the GTK3 graphical user interface (needs gtkmm-plplot-2.0 and libpeas-1.0)')
 option('updater', type: 'feature', value: 'disabled',
        description: 'Build the GUI automatic update checker (needs json-glib and libsoup-2.4)')
-option('google-analytics', type: 'feature', value: 'disabled',
-       description: 'Build Google Analytics event tracking (needs libsoup-2.4)')
 option('mpi', type: 'feature', value: 'disabled',
        description: 'Build xmimsim with MPI support')
 option('opencl', type: 'feature', value: 'auto',

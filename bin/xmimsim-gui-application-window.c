@@ -30,9 +30,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmimsim-gui-utils.h"
 #include "xmi_aux.h"
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-  #include "xmi_google_analytics.h"
-#endif
 
 #ifdef __APPLE__
   #include "xmimsim-gui-osx.h"

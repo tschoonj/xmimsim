@@ -38,9 +38,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmi_aux.h"
 #include "xmi_xml.h"
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-  #include "xmi_google_analytics.h"
-#endif
 
 #ifdef MAC_INTEGRATION
   #include "xmi_resources_mac.h"
@@ -405,59 +402,6 @@ static void check_for_updates_on_click_cb(XmiMsimGuiApplication *app) {
 }
 #endif
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-
-static gboolean launch_google_analytics(XmiMsimGuiApplication *app) {
-	g_debug("Launching Google Analytics support");
-
-	GValue xpv = G_VALUE_INIT;
-	
-	xmimsim_gui_get_prefs(XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_SHOW_STARTUP_DIALOG, &xpv);
-	gboolean show_startup_dialog = g_value_get_boolean(&xpv);
-	g_value_unset(&xpv);
-
-	if (show_startup_dialog) {
-		GtkWindow *active_window = gtk_application_get_active_window(GTK_APPLICATION(app));
-		GtkWidget *dialog = gtk_message_dialog_new(active_window,
-			GTK_DIALOG_DESTROY_WITH_PARENT,
-			GTK_MESSAGE_INFO,
-			GTK_BUTTONS_CLOSE,
-			"XMI-MSIM 7.0 introduced Google Analytics event tracking to give the developers some insight into how often this package is used as well as which of its features are popular. This information may be used in the future to decide where to focus further development on.\n\nCurrently the following events are tracked: XMI-MSIM startup, Simulation start, Batch mode start, Geometry dialog open, Catalog dialog open and Sources dialog Update spectrum button clicks. The developers will also have access to the approximate geographical location (the name of the city) of where the XMI-MSIM session was started, but not the IP address.\n\nDisabling all Google Analytics event tracking is only possible by recompiling XMI-MSIM from source with the --disable-google-analytics option of the configure script.");
-		gtk_window_set_title(GTK_WINDOW(dialog), "Google Analytics Event Tracking");
-		gtk_dialog_run(GTK_DIALOG(dialog));
-		gtk_widget_destroy(dialog);
-		// update prefs
-		g_value_init(&xpv, G_TYPE_BOOLEAN);
-		g_value_set_boolean(&xpv, FALSE);
-		xmimsim_gui_set_prefs(XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_SHOW_STARTUP_DIALOG, &xpv);
-		g_value_unset(&xpv);
-	}
-
-	xmimsim_gui_get_prefs(XMIMSIM_GUI_PREFS_GOOGLE_ANALYTICS_UUID, &xpv);
-	const gchar *uuid = g_value_get_string(&xpv);
-	xmi_msim_google_analytics_tracker_create_global(uuid);
-	g_value_unset(&xpv);
-	const XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-
-#ifdef __APPLE__
-	const gchar os[] = "macOS";
-#elif defined(__WIN64)
-	const gchar os[] = "Windows 64-bit";
-#elif defined(__WIN32)
-	const gchar os[] = "Windows 32-bit";
-#elif defined(__linux)
-	const gchar os[] = "Linux";
-#else
-	const gchar os[] = "Unknown";
-#endif
-
-	gchar *event_label = g_strdup_printf("OS: %s VERSION: %s", os, PACKAGE_VERSION);
-
-	xmi_msim_google_analytics_tracker_send_event((XmiMsimGoogleAnalyticsTracker *) tracker, "XMI-MSIM-GUI", "LAUNCH", event_label, NULL);
-	g_free(event_label);
-	return FALSE;
-}
-#endif
 
 static void app_startup(GApplication *app) {
 	// invoke parent method
@@ -515,9 +459,6 @@ static void app_startup(GApplication *app) {
 
 #ifdef XMIMSIM_GUI_UPDATER_H
 	g_idle_add((GSourceFunc) check_for_updates_on_init_cb, app);
-#endif
-#ifdef HAVE_GOOGLE_ANALYTICS
-	g_idle_add((GSourceFunc) launch_google_analytics, app);
 #endif
 
 	//load xml catalog -> perhaps launch a dialog in case of an error??

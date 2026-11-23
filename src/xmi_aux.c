@@ -676,7 +676,7 @@ DllMain (HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
 #endif
 #endif
 
-#if defined(HAVE_JSONGLIB) || defined(HAVE_GOOGLE_ANALYTICS)
+#ifdef HAVE_JSONGLIB
 SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 	SoupSession *session = soup_session_new_with_options(
 		SOUP_SESSION_USER_AGENT, user_agent,

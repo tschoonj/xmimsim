@@ -68,7 +68,7 @@ endforeach
 # Every HAVE_X has an XMI_MSIM_HAVE_X twin in the installed xmi_config.h
 have = {}
 foreach name : ['EASYRNG', 'FGSL10', 'FGSL11', 'LIBSOUP', 'GUI', 'JSONGLIB',
-                'GOOGLE_ANALYTICS', 'OPENMPI', 'METAL', 'OPENCL']
+                'OPENMPI', 'METAL', 'OPENCL']
   have += {name: false}
 endforeach
 
@@ -188,15 +188,6 @@ if gui_enabled and not get_option('updater').disabled()
 endif
 have += {'JSONGLIB': updater_enabled}
 
-ga_enabled = false
-if not get_option('google-analytics').disabled()
-  if soup_dep.found() and gobject_dep.version().version_compare('>= 2.52.0')
-    ga_enabled = true
-  elif get_option('google-analytics').enabled()
-    error('Google Analytics support needs libsoup-2.4 and gobject-2.0 >= 2.52.0')
-  endif
-endif
-have += {'GOOGLE_ANALYTICS': ga_enabled}
 
 mpi_dep = dependency('mpi', language: 'c', required: get_option('mpi'))
 have += {'OPENMPI': mpi_dep.found()}
@@ -282,9 +273,6 @@ configure_file(output: 'config.h', configuration: cdata)
 # pkg-config files
 # ---------------------------------------------------------------------------
 pc_requires_private = ['libxrlf03 >= 3.99.0', 'libxslt >= 1.1.26', 'gio-2.0', rng_pc]
-if ga_enabled
-  pc_requires_private += ['libsoup-2.4 >= 2.42.0']
-endif
 pkgconfig.generate(
   name: 'xmimsim',
   filebase: 'libxmimsim',
@@ -317,7 +305,6 @@ summary({
   'Fortran RNG': rng_name,
   'GUI': gui_enabled,
   'updater': updater_enabled,
-  'Google Analytics': ga_enabled,
   'MPI': mpi_dep.found(),
   'OpenCL': opencl_dep.found(),
   'Metal': metal_dep.found(),

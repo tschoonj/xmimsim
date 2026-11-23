@@ -21,9 +21,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmimsim-gui-utils.h"
 #include "xmi_aux.h"
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-  #include "xmi_google_analytics.h"
-#endif
 
 #include <math.h>
 #include <string.h>
@@ -416,51 +413,6 @@ static void play_button_clicked(GtkButton *button, XmiMsimGuiBatchControlsBox *s
 	g_ptr_array_free(extra_options, TRUE);
 
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-
-	if (XMI_MSIM_IS_BATCH_MULTI(self->batch_data)) {
-		GPtrArray *options = NULL;
-
-		g_object_get(self->batch_data, "options", &options, NULL);
-
-		if (options && options->len > 1) {
-			xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "BATCH-SIMULATION-START", "MULTIPLE-FILES-MULTIPLE-OPTIONS", NULL);
-		}
-		else if (options && options->len == 1) {
-			xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "BATCH-SIMULATION-START", "MULTIPLE-FILES-SINGLE-OPTION", NULL);
-		}
-		else {
-			g_warning("Could not get multi batch options");
-		}
-		if (options) {
-			g_ptr_array_unref(options);
-		}
-	}
-	else if (XMI_MSIM_IS_BATCH_SINGLE(self->batch_data)) {
-		GPtrArray *single_data = NULL;
-		g_object_get(self->batch_data, "single-data", &single_data, NULL);
-
-		if (single_data) {
-			GString *payload = g_string_new("SINGLE-FILE");
-
-			guint i;
-
-			for (i = 0 ; i < single_data->len ; i++) {
-				xmi_batch_single_data *data = g_ptr_array_index(single_data, i);
-				g_string_append_printf(payload, "-%s", data->xpath);
-			}
-
-			g_ptr_array_unref(single_data);
-
-			xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "BATCH-SIMULATION-START", payload->str, NULL);
-			g_string_free(payload, TRUE);
-		}
-		else {
-			g_warning("Could not get single batch single data");
-		}
-	}
-#endif
 
 	GError *error = NULL;
 	if (!xmi_msim_batch_abstract_start(self->batch_data, &error)) {
