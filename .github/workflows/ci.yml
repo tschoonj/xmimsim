@@ -1,109 +1,140 @@
 name: CI
 
 on:
-  schedule:
-    - cron: '0 0 * * 0'
   push:
-    branches:
-      - master
   pull_request:
-    branches:
-      - master
+  schedule:
+    - cron: '17 3 * * 0'   # weekly, to notice breakage from new dependency releases
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # tests that need hardware (OpenCL/Metal GPU) skip instead of failing
+  CI: 1
 
 jobs:
-  macos:
-    runs-on: macos-latest
+  linux:
+    name: Linux (GUI ${{ matrix.gui }})
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
+      fail-fast: false
       matrix:
-        rng:
-          - easyRNG
-          - fgsl
-        gui:
-          - enable
-          - disable
-        mac_integration:
-          - enable
-          - disable
-        updater:
-          - enable
-          - disable
-        opencl:
-          - enable
-          - disable
-        exclude:
-          - gui: disable
-            updater: enable
-          - gui: disable
-            mac_integration: enable
-          - opencl: disable
-            mac_integration: enable
-          - updater: disable
-            mac_integration: enable
-          - gui: enable
-            rng: fgsl
         include:
-          - gui: enable
-            updater: disable
-            extra_deps: tschoonj/tap/gtkmm-plplot libpeas
-          - gui: enable
-            updater: enable
-            extra_deps: tschoonj/tap/gtkmm-plplot libpeas json-glib
-  
-    name: "GUI: ${{ matrix.gui }} OpenCL: ${{ matrix.opencl }} RNG: ${{ matrix.rng}} Update: ${{ matrix.updater }} App: ${{ matrix.mac_integration }}"
+          - gui: enabled
+            options: -Dgui=enabled -Dupdater=enabled
+            packages: libgtkmm-3.0-dev libplplot-dev libpeas-2-dev libjson-glib-dev
+          - gui: disabled
+            options: -Dgui=disabled
+            packages: ''
     env:
-      HOMEBREW_CURL_RETRIES: 5
+      DEPS: ${{ github.workspace }}/../deps
     steps:
-      - uses: actions/checkout@v2.3.4
-      - name: Remove all Homebrew packages
-        run: |
-          set -ex
-          rm -f /usr/local/bin/2to3
-          brew uninstall --force --ignore-dependencies $(brew list) || exit 1
-          brew update
-          brew upgrade
-          brew cleanup -s
-          set +ex
+      - uses: actions/checkout@v5
 
-      - name: Install shared Homebrew dependencies
+      - name: Install packages
         run: |
-          set -ex
-          brew install autoconf automake libtool wget pkg-config libxslt hdf5 libsoup pygobject3 bash swig numpy gcc llvm librsvg libxslt git
-          /usr/local/bin/pip3 install lxml
-          set +ex
-      
-      - name: Install extra Homebrew dependencies
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gfortran meson ninja-build pkg-config \
+            libglib2.0-dev libxml2-dev libxslt1-dev libhdf5-dev \
+            libsoup-3.0-dev ocl-icd-opencl-dev opencl-headers \
+            gobject-introspection libgirepository1.0-dev python3-gi \
+            ${{ matrix.packages }}
+
+      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
+        run: .github/scripts/build-deps.sh "$DEPS" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
+
+      - name: Test data
+        run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
+
+      - name: Configure
         run: |
-          set -ex
-          brew install tschoonj/tap/xraylib ${{ matrix.extra_deps }} tschoonj/tap/${{ matrix.rng}}
-          set +ex
+          export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig"
+          meson setup build --prefix="$RUNNER_TEMP/inst" -Dcustom-detector-response=true ${{ matrix.options }}
 
       - name: Build
-        run: |
-          set -e -x
-          cd ..
-          git clone https://github.com/tschoonj/xmimsim.wiki.git
-          cd xmimsim
-          autoreconf -fi
-          ./configure --${{ matrix.gui }}-gui --${{ matrix.updater}}-updater --disable-google-analytics --${{ matrix.mac_integration }}-mac-integration --enable-custom-detector-response --disable-static --enable-introspection SHELL=/usr/local/bin/bash
-          make
-          make check
-        env:
-          CC: /usr/local/opt/llvm/bin/clang
-          CXX: /usr/local/opt/llvm/bin/clang++
-          FC: gfortran
-          OBJC: /usr/local/opt/llvm/bin/clang
-          LIBS: -L/usr/local/opt/llvm/lib -Wl,-rpath,/usr/local/opt/llvm/lib
-          # CPPFLAGS: -I/usr/local/opt/boost/include
-          PKG_CONFIG_PATH: /usr/local/lib/pkgconfig:/usr/local/opt/libffi/lib/pkgconfig:/usr/local/opt/icu4c/lib/pkgconfig:/usr/local/opt/libxml2/pkgconfig:/usr/local/opt/libxslt/pkgconfig
-          PYTHON: /usr/local/bin/python3
+        run: meson compile -C build
 
-      - name: Print test logs
-        if: ${{ failure() }}
-        run: |
-          cd tests
-          ls -l
-          cat test*.log
-        
+      - name: Test
+        run: meson test -C build --print-errorlogs
 
-      
+      - name: Install
+        run: |
+          meson install -C build --quiet
+          LD_LIBRARY_PATH="$DEPS/lib" "$RUNNER_TEMP/inst/bin/xmimsim" --version
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: testlog-linux-gui-${{ matrix.gui }}
+          path: build/meson-logs/
+
+  macos:
+    name: macOS (GUI ${{ matrix.gui }})
+    runs-on: macos-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gui: disabled
+            options: -Dgui=disabled
+            packages: ''
+          - gui: enabled
+            options: -Dgui=enabled -Dupdater=enabled
+            packages: gtkmm3 plplot libpeas json-glib
+    env:
+      DEPS: ${{ github.workspace }}/../deps
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install packages
+        run: |
+          brew update
+          brew install meson ninja pkg-config gcc llvm hdf5 glib libxml2 libxslt \
+            libsoup gobject-introspection pygobject3 ${{ matrix.packages }}
+
+      - name: Set up compilers
+        run: |
+          BREW=$(brew --prefix)
+          {
+            echo "FC=gfortran"
+            echo "CC=$BREW/opt/llvm/bin/clang"
+            echo "CXX=$BREW/opt/llvm/bin/clang++"
+            echo "OBJC=$BREW/opt/llvm/bin/clang"
+            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib -Wl,-rpath,$DEPS/lib"
+            echo "PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
+          } >> "$GITHUB_ENV"
+
+      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
+        run: .github/scripts/build-deps.sh "$DEPS" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
+
+      - name: Test data
+        run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
+
+      - name: Configure
+        run: meson setup build --prefix="$RUNNER_TEMP/inst" -Dcustom-detector-response=true ${{ matrix.options }}
+
+      - name: Build
+        run: meson compile -C build
+
+      - name: Test
+        run: meson test -C build --print-errorlogs
+
+      - name: Install
+        run: |
+          meson install -C build --quiet
+          "$RUNNER_TEMP/inst/bin/xmimsim" --version
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: testlog-macos-gui-${{ matrix.gui }}
+          path: build/meson-logs/
+
