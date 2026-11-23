@@ -28,6 +28,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #endif
 #endif
 #include "xmi_solid_angle.h"
+#include <libxml/parser.h>
+
+/* Options for reading XMI-MSIM files. Since libxml2 2.14 the parser only
+ * decompresses input when asked to, and XMSA archives are gzip-compressed. */
+#ifndef __GI_SCANNER__
+#if LIBXML_VERSION >= 21400
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR | XML_PARSE_UNZIP)
+#else
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)
+#endif
+#endif
 
 #ifdef __cplusplus
 extern "C" {

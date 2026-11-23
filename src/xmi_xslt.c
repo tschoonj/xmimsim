@@ -16,6 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "config.h"
+#include "xmi_private.h"
 #include "xmi_xslt.h"
 #include "xmi_xml.h"
 #include <libxslt/xslt.h>
@@ -77,7 +78,7 @@ int xmi_xmso_to_xmsi_xslt(char *xmsofile, char *xmsifile , char *outputfile  ) {
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XMI_XML_PARSE_OPTIONS)) == NULL) {
 		fprintf(stderr,"xmlCtxtReadFile error for %s\n",xmsofile);
 		xmlFreeParserCtxt(ctx);
 		return 0;
@@ -178,7 +179,7 @@ int xmi_xmso_to_spe_xslt(char *xmsofile, char *spefile, unsigned convoluted, int
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XMI_XML_PARSE_OPTIONS)) == NULL) {
 		fprintf(stderr,"xmlCtxtReadFile error for %s\n",xmsofile);
 		xmlFreeParserCtxt(ctx);
 		return 0;
@@ -258,7 +259,7 @@ int xmi_xmso_to_csv_xslt(char *xmsofile, char *csvfile, unsigned convoluted) {
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XMI_XML_PARSE_OPTIONS)) == NULL) {
 		fprintf(stderr,"xmlCtxtReadFile error for %s\n",xmsofile);
 		xmlFreeParserCtxt(ctx);
 		return 0;
@@ -339,7 +340,7 @@ int xmi_xmso_to_htm_xslt(char *xmsofile, char *xmsifile, unsigned convoluted) {
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx,xmsofile,NULL,XMI_XML_PARSE_OPTIONS)) == NULL) {
 		fprintf(stderr,"xmlCtxtReadFile error for %s\n",xmsofile);
 		xmlFreeParserCtxt(ctx);
 		return 0;
@@ -405,7 +406,7 @@ int xmi_xmsa_to_xmso_xslt(char *xmsafile, char *xmsofile, int step1, int step2) 
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx,xmsafile,NULL,XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx,xmsafile,NULL,XMI_XML_PARSE_OPTIONS)) == NULL) {
 		fprintf(stderr,"xmlCtxtReadFile error for %s\n",xmsafile);
 		xmlFreeParserCtxt(ctx);
 		xsltFreeStylesheet(cur);
