@@ -21,7 +21,6 @@ MODULE xmimsim_detector
 USE, INTRINSIC :: ISO_C_BINDING
 USE :: xmimsim_aux
 USE :: omp_lib
-#ifdef HAVE_EASYRNG
 USE :: easyRNG, ONLY : &
         xmi_rng_type => easy_rng_type, &
         xmi_rng_mt19937 => easy_rng_mt19937, &
@@ -34,20 +33,6 @@ USE :: easyRNG, ONLY : &
         xmi_ran_discrete_free => easy_ran_discrete_free, &
         xmi_ran_discrete_preproc => easy_ran_discrete_preproc, &
         xmi_ran_poisson => easy_ran_poisson
-#else
-USE :: fgsl, ONLY : &
-        xmi_rng_type => fgsl_rng_type, &
-        xmi_rng_mt19937 => fgsl_rng_mt19937, &
-        xmi_ran_discrete_t => fgsl_ran_discrete_t, &
-        xmi_rng_alloc => fgsl_rng_alloc, &
-        xmi_rng_set => fgsl_rng_set, &
-        xmi_rng_free => fgsl_rng_free, &
-        xmi_ran_exponential => fgsl_ran_exponential, &
-        xmi_ran_discrete => fgsl_ran_discrete, &
-        xmi_ran_discrete_free => fgsl_ran_discrete_free, &
-        xmi_ran_discrete_preproc => fgsl_ran_discrete_preproc, &
-        xmi_ran_poisson => fgsl_ran_poisson
-#endif
 
 REAL (C_DOUBLE), PARAMETER :: M_SQRTPI = 1.77245385090551602729816748334_C_DOUBLE
 
@@ -102,13 +87,8 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
         n_sum_counts = 0
 
         !prepare discrete distribution
-#if defined(HAVE_FGSL11) || defined(HAVE_EASYRNG)
         preproc = &
         xmi_ran_discrete_preproc(channels)
-#else
-        preproc = &
-        xmi_ran_discrete_preproc(INT(nchannels,KIND=c_size_t),channels)
-#endif
 
         max_threads = 1
         ALLOCATE(seeds(max_threads))
@@ -204,7 +184,6 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
         CALL xmi_rng_free(rng)
 
 
-     !bug in fgsl -> fixed it in 1.0.0
      CALL xmi_ran_discrete_free(preproc)
 
 #if DEBUG == 1

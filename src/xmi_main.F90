@@ -22,17 +22,10 @@ USE :: xmimsim_aux
 USE :: xmimsim_varred
 USE :: xmimsim_detector
 USE :: xmimsim_glib
-#ifdef HAVE_EASYRNG
 USE :: easyRNG, ONLY : &
         xmi_ran_cauchy => easy_ran_cauchy, &
         xmi_ran_gaussian_ziggurat => easy_ran_gaussian_ziggurat, &
         xmi_ran_flat => easy_ran_flat
-#else
-USE :: fgsl, ONLY : &
-        xmi_ran_cauchy => fgsl_ran_cauchy, &
-        xmi_ran_gaussian_ziggurat => fgsl_ran_gaussian_ziggurat, &
-        xmi_ran_flat => fgsl_ran_flat
-#endif
 USE :: omp_lib
 
 

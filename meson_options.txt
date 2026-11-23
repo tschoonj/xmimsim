@@ -8,8 +8,6 @@ option('opencl', type: 'feature', value: 'auto',
        description: 'Build the OpenCL solid angle grid plug-in')
 option('metal', type: 'feature', value: 'auto',
        description: 'Build the Metal solid angle grid plug-in (macOS only)')
-option('rng', type: 'combo', choices: ['auto', 'easyRNG', 'fgsl'], value: 'auto',
-       description: 'Fortran random number generator library')
 option('custom-detector-response', type: 'boolean', value: false,
        description: 'Build and install the example custom detector response plug-ins')
 option('introspection', type: 'feature', value: 'auto',

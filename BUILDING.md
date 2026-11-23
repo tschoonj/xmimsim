@@ -8,7 +8,7 @@ Required: a C compiler and a Fortran 2003 compiler with OpenMP (gcc/gfortran,
 or Homebrew LLVM clang with gfortran on macOS), pkg-config, glib/gio (>= 2.40),
 libxml2, libxslt, HDF5, [xraylib](https://github.com/tschoonj/xraylib) with its
 Fortran 2003 bindings (>= 4.0), and [easyRNG](https://github.com/tschoonj/easyRNG)
-(built with Fortran support) or FGSL.
+(built with Fortran support).
 
 Optional: gtkmm-plplot-2.0 and libpeas-1.0 (GUI), gobject-introspection
 (Python bindings), OpenCL, Metal (macOS), MPI, libsoup-2.4 (test suite).
@@ -53,7 +53,6 @@ meson setup build --prefix="$HOME/xmimsim"
 | `opencl` | auto | OpenCL solid angle plug-in |
 | `metal` | auto | Metal solid angle plug-in (macOS) |
 | `mpi` | disabled | MPI support in `xmimsim` |
-| `rng` | auto | `easyRNG` or `fgsl` |
 | `custom-detector-response` | false | example detector response plug-ins |
 | `updater` | disabled | GUI update checker |
 | `tests` | true | test suite (needs libsoup-2.4) |
