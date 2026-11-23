@@ -8,7 +8,7 @@
 #define COMPOUND "C6H12O6" // sweet, sweet sugar
 
 #ifndef CUSTOM_DETECTOR_RESPONSE_DIR
-#define CUSTOM_DETECTOR_RESPONSE_DIR "../custom-detector-response/.libs"
+#error "CUSTOM_DETECTOR_RESPONSE_DIR must be defined by the build system"
 #endif
 
 gchar *extra_options[4] = {

@@ -12,7 +12,7 @@ project('xmimsim', ['c', 'fortran'],
 
 version = meson.project_version()
 version_parts = version.split('.')
-# libtool -version-info 0:0:0 -> libxmimsim.so.0.0.0
+# same shared library names as the former libtool build (-version-info 0:0:0)
 lib_version = '0.0.0'
 lib_soversion = '0'
 
