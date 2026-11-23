@@ -67,7 +67,7 @@ endforeach
 
 # Every HAVE_X has an XMI_MSIM_HAVE_X twin in the installed xmi_config.h
 have = {}
-foreach name : ['EASYRNG', 'FGSL10', 'FGSL11', 'LIBSOUP', 'GUI', 'JSONGLIB',
+foreach name : ['EASYRNG', 'LIBSOUP', 'GUI', 'JSONGLIB',
                 'OPENMPI', 'METAL', 'OPENCL']
   have += {name: false}
 endforeach
@@ -111,33 +111,12 @@ else
 endif
 
 # Random number generator used by the Fortran code
-rng_dep = dependency('', required: false)
-rng_choice = get_option('rng')
-if rng_choice in ['auto', 'easyRNG']
-  easyrng = dependency('easyRNG', version: '>= 1.1', required: rng_choice == 'easyRNG')
-  if easyrng.found() and easyrng.get_variable(pkgconfig: 'with_fortran', default_value: 'no') == 'yes'
-    rng_dep = easyrng
-    have += {'EASYRNG': true}
-    cdata.set('EASYRNG_VERSION', easyrng.version())
-    rng_pc = 'easyRNG >= 1.1'
-    rng_name = 'easyRNG'
-  elif rng_choice == 'easyRNG'
-    error('easyRNG was built without Fortran bindings')
-  endif
+rng_dep = dependency('easyRNG', version: '>= 1.1')
+if rng_dep.get_variable(pkgconfig: 'with_fortran', default_value: 'no') != 'yes'
+  error('easyRNG was built without Fortran bindings')
 endif
-if not have['EASYRNG']
-  fgsl = dependency('fgsl', version: '>= 1.0.0', required: true)
-  rng_dep = fgsl
-  if fgsl.version().version_compare('>= 1.1.0')
-    have += {'FGSL11': true}
-    rng_pc = 'fgsl >= 1.1.0'
-  else
-    have += {'FGSL10': true}
-    rng_pc = 'fgsl = 1.0.0'
-  endif
-  cdata.set('FGSL_VERSION', fgsl.version())
-  rng_name = 'fgsl'
-endif
+have += {'EASYRNG': true}
+cdata.set('EASYRNG_VERSION', rng_dep.version())
 
 # ---------------------------------------------------------------------------
 # Optional dependencies
@@ -272,7 +251,7 @@ configure_file(output: 'config.h', configuration: cdata)
 # ---------------------------------------------------------------------------
 # pkg-config files
 # ---------------------------------------------------------------------------
-pc_requires_private = ['libxrlf03 >= 3.99.0', 'libxslt >= 1.1.26', 'gio-2.0', rng_pc]
+pc_requires_private = ['libxrlf03 >= 3.99.0', 'libxslt >= 1.1.26', 'gio-2.0', 'easyRNG >= 1.1']
 pkgconfig.generate(
   name: 'xmimsim',
   filebase: 'libxmimsim',
@@ -282,7 +261,6 @@ pkgconfig.generate(
   requires: ['libxml-2.0 >= 2.9.1', 'libxrl >= 3.99.0', 'glib-2.0', 'gobject-2.0'],
   requires_private: pc_requires_private,
   subdirs: 'xmimsim',
-  variables: ['rng=' + rng_name],
 )
 
 if gui_enabled
@@ -302,7 +280,6 @@ summary({
   'prefix': prefix,
 }, section: 'Directories')
 summary({
-  'Fortran RNG': rng_name,
   'GUI': gui_enabled,
   'updater': updater_enabled,
   'MPI': mpi_dep.found(),

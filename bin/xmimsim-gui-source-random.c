@@ -17,7 +17,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <config.h>
 #include <time.h>
-#ifdef HAVE_EASYRNG
   #include <easy_rng.h>
   #include <easy_randist.h>
   typedef easy_rng_type xmi_rng_type;
@@ -27,17 +26,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   #define xmi_ran_gaussian easy_ran_gaussian
   #define xmi_rng_free easy_rng_free
   #define xmi_rng_set easy_rng_set
-#else
-  #include <gsl/gsl_rng.h>
-  #include <gsl/gsl_randist.h> 
-  typedef gsl_rng_type xmi_rng_type;
-  #define xmi_rng_default gsl_rng_default
-  typedef gsl_rng xmi_rng;
-  #define xmi_rng_alloc gsl_rng_alloc
-  #define xmi_ran_gaussian gsl_ran_gaussian
-  #define xmi_rng_free gsl_rng_free
-  #define xmi_rng_set gsl_rng_set
-#endif
 #include "xmimsim-gui-source-random.h"
 #include "xmi_aux.h"
 #include <math.h>

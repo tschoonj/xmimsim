@@ -174,10 +174,6 @@ char *xmi_version_string() {
 	g_string_append_printf(string, "libxml2 %s,\n", LIBXML_DOTTED_VERSION);
 	//libxslt
 	g_string_append_printf(string, "libxslt %s, ", LIBXSLT_DOTTED_VERSION);
-#ifdef FGSL_VERSION
-	//fgsl
-	g_string_append_printf(string, "fgsl %s, ", G_STRINGIFY(FGSL_VERSION));
-#endif
 #ifdef EASYRNG_VERSION
 	g_string_append_printf(string, "easyRNG %s, ", G_STRINGIFY(EASYRNG_VERSION));
 #endif

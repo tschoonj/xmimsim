@@ -97,19 +97,6 @@ foreach name, t : tests
   )
 endforeach
 
-if have['FGSL10'] or have['FGSL11']
-  test('test-poly-solve-quadratic',
-    executable('test-poly-solve-quadratic', 'test-poly-solve-quadratic.F90',
-      include_directories: test_inc,
-      dependencies: [libxmimsim_test_dep, rng_dep],
-      link_with: libxmimsim,
-    ),
-    env: test_env,
-    workdir: meson.current_build_dir(),
-    is_parallel: false,
-  )
-endif
-
 if introspection_enabled
   python_gi = find_program('python3', required: false)
   if python_gi.found()

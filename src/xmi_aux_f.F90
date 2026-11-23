@@ -21,15 +21,9 @@ USE, INTRINSIC :: ISO_C_BINDING
 USE, INTRINSIC :: ISO_FORTRAN_ENV
 USE :: xraylib
 
-#ifdef HAVE_EASYRNG
 USE :: easyRNG, ONLY : &
         xmi_rng => easy_rng, &
         xmi_rng_uniform => easy_rng_uniform
-#else
-USE :: fgsl, ONLY : &
-        xmi_rng => fgsl_rng, &
-        xmi_rng_uniform => fgsl_rng_uniform
-#endif
 USE :: omp_lib
 USE :: xmimsim_glib
 
