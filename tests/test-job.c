@@ -266,6 +266,29 @@ static void test_good_input_file_simple(SetupData *data, gconstpointer user_data
 	g_assert_cmpint(g_unlink(html_conv), ==, 0);
 }
 
+/* Act on a running job as soon as the simulation reports progress, rather
+ * than after a fixed delay, which a fast machine can outrun. The action
+ * runs once at once; if it returns TRUE (job suspended) it runs again a
+ * second later. */
+static gboolean first_action(XmiMsimJob *job) {
+	GSourceFunc action = (GSourceFunc) g_object_get_data(G_OBJECT(job), "test-action");
+	if (action(job))
+		g_timeout_add_seconds(1, action, job);
+	return G_SOURCE_REMOVE;
+}
+
+static void act_when_simulating(XmiMsimJob *job, XmiMsimJobSpecialEvent event, double progress, gpointer data) {
+	if (event != XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION || g_object_get_data(G_OBJECT(job), "test-armed"))
+		return;
+	g_object_set_data(G_OBJECT(job), "test-armed", GINT_TO_POINTER(1));
+	g_idle_add((GSourceFunc) first_action, job);
+}
+
+static void schedule_action(XmiMsimJob *job, GSourceFunc action) {
+	g_object_set_data(G_OBJECT(job), "test-action", (gpointer) action);
+	g_signal_connect(G_OBJECT(job), "progress-event", G_CALLBACK(act_when_simulating), NULL);
+}
+
 static gboolean stop_timeout(XmiMsimJob *job) {
 	g_assert_true(xmi_msim_job_stop(job, NULL));
 	g_debug("message: job stopped");
@@ -298,8 +321,8 @@ static void test_good_input_file_stop(SetupData *data, gconstpointer user_data) 
 	g_debug("command: %s", xmi_msim_job_get_command(job));
 	g_assert_true(xmi_msim_job_start(job, &error));
 
-	// hook up timeout that will stop the job
-	g_timeout_add_seconds(5, (GSourceFunc) stop_timeout, job);
+	// stop the job as soon as the simulation is under way
+	schedule_action(job, (GSourceFunc) stop_timeout);
 
 	g_main_loop_run(data->main_loop);
 
@@ -363,8 +386,8 @@ static void test_good_input_file_suspend_resume(SetupData *data, gconstpointer u
 	g_assert_no_error(error);
 	g_assert_true(rv);
 
-	// hook up timeout that will suspend and resume the job
-	g_timeout_add_seconds(5, (GSourceFunc) suspend_resume_timeout, job);
+	// suspend the job as soon as the simulation is under way, resume it a second later
+	schedule_action(job, (GSourceFunc) suspend_resume_timeout);
 
 	g_main_loop_run(data->main_loop);
 
@@ -429,8 +452,8 @@ static void test_good_input_file_suspend_stop(SetupData *data, gconstpointer use
 	g_assert_no_error(error);
 	g_assert_true(rv);
 
-	// hook up timeout that will suspend and stop the job
-	g_timeout_add_seconds(5, (GSourceFunc) suspend_stop_timeout, job);
+	// suspend the job as soon as the simulation is under way, stop it a second later
+	schedule_action(job, (GSourceFunc) suspend_stop_timeout);
 
 	g_main_loop_run(data->main_loop);
 
