@@ -19,7 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <config.h>
 #include "xmimsim-gui-plugins-engine.h"
-#include <libpeas/peas.h>
+#include <libpeas.h>
 
 #ifdef MAC_INTEGRATION
   #include "xmi_resources_mac.h"
@@ -30,33 +30,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   #include "xmi_registry_win.h"
 #endif
 
-struct _XmiMsimGuiPluginsEngine {
-	PeasEngine parent_instance;
-};
+static PeasEngine *default_engine = NULL;
 
-struct _XmiMsimGuiPluginsEngineClass {
-	PeasEngineClass parent_class;
-};
-
-G_DEFINE_TYPE(XmiMsimGuiPluginsEngine, xmi_msim_gui_plugins_engine, PEAS_TYPE_ENGINE)
-
-static XmiMsimGuiPluginsEngine *default_engine = NULL;
-
-struct gir_pair {
-	gchar *namespace;
-	gchar *version;
-};
-
-static struct gir_pair gir_pairs[] = {
-	{"Peas", "1.0"},
-	{"XmiMsim", "1.0"},
-	{"XmiMsimGui", "1.0"},
-};
-
-static void plugin_load(PeasPluginInfo *info, XmiMsimGuiPluginsEngine *engine) {
-	if (!peas_engine_load_plugin(PEAS_ENGINE(engine), info)) {
-		g_warning("Could not load plugin %s", peas_plugin_info_get_name(info));
-	}
+static void add_typelib_dir(const gchar *dir) {
+	/* GI_TYPELIB_PATH is honoured by every version of libgirepository,
+	 * whichever one libpeas and PyGObject were built with */
+	const gchar *old = g_getenv("GI_TYPELIB_PATH");
+	gchar *new_path = old && *old ? g_strjoin(G_SEARCHPATH_SEPARATOR_S, dir, old, NULL) : g_strdup(dir);
+	g_setenv("GI_TYPELIB_PATH", new_path, TRUE);
+	g_free(new_path);
 }
 
 #ifdef G_OS_WIN32
@@ -76,87 +58,69 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
 #endif
 #endif
 
-static void xmi_msim_gui_plugins_engine_init(XmiMsimGuiPluginsEngine *engine) {
-	GError *error = NULL;
-	unsigned int i;
-
-	peas_engine_enable_loader(PEAS_ENGINE(engine), "python3");
-
-	/* Require XMI-MSIM's typelibs. */
-	// TODO FIXME for Windows/macOS, this will be complicated and will require fooling around with g_irepository_prepend_search_path (https://developer.gnome.org/gi/stable/GIRepository.html#g-irepository-prepend-search-path)
+static PeasEngine* plugins_engine_new(void) {
+	/* Python plug-ins import XMI-MSIM's typelibs */
 #ifdef G_OS_WIN32
 	gchar *installation_dir = g_win32_get_package_installation_directory_of_module(libxmimsimgui_dll);
 	gchar *xmimsim_typelib_dir = g_build_filename(installation_dir, "lib", "girepository-1.0", NULL);
-	g_irepository_prepend_search_path(xmimsim_typelib_dir);
-	g_free(xmimsim_typelib_dir);
 	g_free(installation_dir);
 #elif defined(MAC_INTEGRATION)
 	gchar *resource_path = xmi_application_get_resource_path();
 	gchar *xmimsim_typelib_dir = g_build_filename(resource_path, "lib", "girepository-1.0", NULL);
-	g_irepository_prepend_search_path(xmimsim_typelib_dir);
-	g_free(xmimsim_typelib_dir);
 	g_free(resource_path);
+#else
+	gchar *xmimsim_typelib_dir = g_strdup(XMIMSIM_TYPELIB_DEFAULT);
 #endif
+	if (g_file_test(xmimsim_typelib_dir, G_FILE_TEST_IS_DIR))
+		add_typelib_dir(xmimsim_typelib_dir);
+	g_free(xmimsim_typelib_dir);
 
-	for (i = 0 ; i < G_N_ELEMENTS(gir_pairs) ; i++) {
-		g_debug("Loading %s-%s", gir_pairs[i].namespace, gir_pairs[i].version);
-		if (!g_irepository_require(g_irepository_get_default (), gir_pairs[i].namespace, gir_pairs[i].version, 0, &error)) {
-			g_warning("Could not load %s repository: %s", gir_pairs[i].namespace, error->message);
-			g_error_free(error);
-			error = NULL;
-			break;
-		}
-	}
+	PeasEngine *engine = peas_engine_new();
+	peas_engine_enable_loader(engine, "python");
 
 	// embedded plugins
-	peas_engine_add_search_path(PEAS_ENGINE(engine), "resource:///com/github/tschoonj/xmimsim/gui/sources", NULL);
-
-	gchar *sources_dir = NULL;
+	peas_engine_add_search_path(engine, "resource:///com/github/tschoonj/xmimsim/gui/sources", NULL);
 
 	// system-wide plugins
+	gchar *sources_dir = NULL;
 #ifdef G_OS_WIN32
-	if (xmi_registry_win_query(XMI_REGISTRY_WIN_SOURCES, &sources_dir) == 0) {
+	if (xmi_registry_win_query(XMI_REGISTRY_WIN_SOURCES, &sources_dir) == 0)
 		g_critical("Could not get sources location in registry!");
-		return;
-	}
 #elif defined(MAC_INTEGRATION)
-	if (xmi_resources_mac_query(XMI_RESOURCES_MAC_SOURCES, &sources_dir) == 0) {
+	if (xmi_resources_mac_query(XMI_RESOURCES_MAC_SOURCES, &sources_dir) == 0)
 		g_critical("Could not get sources location in resources!");
-		return;
-	}
 #else
 	sources_dir = g_strdup(XMIMSIM_SOURCES_DEFAULT);
 #endif
-	peas_engine_add_search_path(PEAS_ENGINE(engine), sources_dir, NULL);
+	if (sources_dir != NULL)
+		peas_engine_add_search_path(engine, sources_dir, NULL);
 	g_free(sources_dir);
 
-        const gchar *docs_dir = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS);
-
+	// user plugins
+	const gchar *docs_dir = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS);
 	sources_dir = g_build_filename(docs_dir, "XMI-MSIM", "sources", NULL);
-	peas_engine_add_search_path(PEAS_ENGINE(engine), sources_dir, NULL);
+	peas_engine_add_search_path(engine, sources_dir, NULL);
 	g_free(sources_dir);
 
-	const GList* plugin_list = peas_engine_get_plugin_list(PEAS_ENGINE(engine));
+	guint i, n = g_list_model_get_n_items(G_LIST_MODEL(engine));
+	for (i = 0 ; i < n ; i++) {
+		PeasPluginInfo *info = g_list_model_get_item(G_LIST_MODEL(engine), i);
+		if (!peas_engine_load_plugin(engine, info))
+			g_warning("Could not load plugin %s", peas_plugin_info_get_name(info));
+		g_object_unref(info);
+	}
 
-	g_list_foreach((GList *) plugin_list, (GFunc) plugin_load, engine);
+	return engine;
 }
 
-static void xmi_msim_gui_plugins_engine_dispose(GObject *object) {
-	XmiMsimGuiPluginsEngine *engine = XMI_MSIM_GUI_PLUGINS_ENGINE (object);
-
-	G_OBJECT_CLASS(xmi_msim_gui_plugins_engine_parent_class)->dispose (object);
-}
-
-static void xmi_msim_gui_plugins_engine_class_init(XmiMsimGuiPluginsEngineClass *klass) {
-	GObjectClass *object_class = G_OBJECT_CLASS (klass);
-
-	object_class->dispose = xmi_msim_gui_plugins_engine_dispose;
-}
-
-XmiMsimGuiPluginsEngine* xmi_msim_gui_plugins_engine_get_default(void) {
+/**
+ * xmi_msim_gui_plugins_engine_get_default:
+ *
+ * Returns: (transfer none): the plug-in engine of the GUI, which loads the X-ray source plug-ins
+ */
+PeasEngine* xmi_msim_gui_plugins_engine_get_default(void) {
 	if (default_engine == NULL) {
-		default_engine = XMI_MSIM_GUI_PLUGINS_ENGINE(g_object_new(XMI_MSIM_GUI_TYPE_PLUGINS_ENGINE, NULL));
-
+		default_engine = plugins_engine_new();
 		g_object_add_weak_pointer(G_OBJECT(default_engine), (gpointer) &default_engine);
 	}
 

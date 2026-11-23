@@ -1,5 +1,5 @@
 option('gui', type: 'feature', value: 'auto',
-       description: 'Build the GTK3 graphical user interface (needs gtkmm-plplot-2.0 and libpeas-1.0)')
+       description: 'Build the GTK3 graphical user interface (needs gtkmm-plplot-2.0 and libpeas-2)')
 option('updater', type: 'feature', value: 'disabled',
        description: 'Build the GUI update checker (needs json-glib and libsoup-3.0)')
 option('mpi', type: 'feature', value: 'disabled',
