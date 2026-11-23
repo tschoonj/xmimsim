@@ -14,6 +14,9 @@ int main(int argc, char *argv[]) {
 	//init test
 	g_assert(test_init() == 1);
 
+	// download file
+	g_assert(test_download_file(TEST_XMSO_URL) == 1);
+
 	//read the file
 	g_assert_nonnull(output = xmi_output_read_from_xml_file(TEST_XMSO, NULL));
 

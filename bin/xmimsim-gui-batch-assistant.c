@@ -16,6 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "xmimsim-gui-batch-assistant.h"
+#include "xmi_private.h"
 #include "xmimsim-gui-options-box.h"
 #include "xmimsim-gui-xmsi-selection-scrolled-window.h"
 #include "xmimsim-gui-batch-archive-settings-box.h"
@@ -272,7 +273,7 @@ static GPtrArray* get_xmsi_data(XmiMsimGuiBatchAssistant *self, GPtrArray *singl
 	gchar *filename = g_ptr_array_index(self->xmsi_files, 0);
 
 	xmlDocPtr orig_doc;
-	if ((orig_doc = xmlReadFile(filename, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((orig_doc = xmlReadFile(filename, NULL, XMI_XML_PARSE_OPTIONS)) == NULL) {
 		g_error("xmlReadFile error for %s", filename);
 	}
 
