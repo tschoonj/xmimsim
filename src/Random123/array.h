@@ -32,12 +32,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef _r123array_dot_h__
 #define _r123array_dot_h__
 
-#ifdef __METAL_MACOS__
+#if defined(__METAL_VERSION__) || defined(__METAL_MACOS__)
  #include "compilerfeatures.h"
  #include "sse.h"
 #endif 
 
-#if !defined(__cplusplus) || defined(__METAL_MACOS__)
+#if !defined(__cplusplus) || defined(__METAL_VERSION__) || defined(__METAL_MACOS__)
 #define CXXMETHODS(_N, W, T)
 #define CXXOVERLOADS(_N, W, T)
 #define CXXMETHODS_REQUIRING_STL
