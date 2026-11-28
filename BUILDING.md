@@ -11,7 +11,8 @@ Fortran 2003 bindings (>= 4.0), and [easyRNG](https://github.com/tschoonj/easyRN
 (built with Fortran support).
 
 Optional: gtkmm-plplot-2.0 and libpeas-1.0 (GUI), gobject-introspection
-(Python bindings), OpenCL, Metal (macOS), MPI, libsoup-2.4 (test suite).
+(Python bindings), OpenCL, Metal (macOS), MPI, json-glib and libsoup-3.0 (update
+checker; libsoup also lets the test suite download its data).
 
 ## Build, test, install
 
@@ -54,8 +55,8 @@ meson setup build --prefix="$HOME/xmimsim"
 | `metal` | auto | Metal solid angle plug-in (macOS) |
 | `mpi` | disabled | MPI support in `xmimsim` |
 | `custom-detector-response` | false | example detector response plug-ins |
-| `updater` | disabled | GUI update checker |
-| `tests` | true | test suite (needs libsoup-2.4) |
+| `updater` | disabled | GUI update checker (json-glib, libsoup-3.0) |
+| `tests` | true | test suite |
 | `mac-integration` | false | build for the macOS app bundle (GTK with Quartz backend) |
 
 Set them with `-Dname=value` at setup, or later with `meson configure build -Dname=value`.

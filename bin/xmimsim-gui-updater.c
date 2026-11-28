@@ -55,9 +55,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define XMIMSIM_GITHUB_TAGS_LOCATION "https://api.github.com/repos/tschoonj/xmimsim/git/refs/tags"
 
 
+enum DownloadResult {
+	DOWNLOAD_OK,
+	DOWNLOAD_CANCELLED,
+	DOWNLOAD_FAILED,
+};
+
 struct DownloadVars {
 	SoupSession *session;
 	SoupMessage *msg;
+	GCancellable *cancellable;
+	GInputStream *input;
+	enum DownloadResult result;
 	GMainLoop *loop;
 	goffset content_length;
 	goffset content_downloaded;
@@ -72,7 +81,6 @@ struct DownloadVars {
 	gchar *filename;
 	GChecksum *md5sum_comp;
 	char *md5sum_tag;
-	guint status_code;
 	gchar *reason_phrase;
 	GFileOutputStream *stream;
 };
@@ -95,7 +103,7 @@ static void update_check_toggled_cb(GtkToggleButton *checkbutton, GtkWidget *upd
 }
 
 static void stop_button_clicked_cb(GtkButton *button, struct DownloadVars *dv) {
-	soup_session_cancel_message(dv->session, dv->msg, SOUP_STATUS_CANCELLED);
+	g_cancellable_cancel(dv->cancellable);
 }
 
 static void exit_button_clicked_cb(GtkButton *button, struct DownloadVars *dv) {
@@ -118,45 +126,82 @@ static void exit_button_clicked_cb(GtkButton *button, struct DownloadVars *dv) {
 	return;
 }
 
-static void download_got_headers(SoupMessage *msg, struct DownloadVars *dv) {
-	dv->content_length = soup_message_headers_get_content_length(msg->response_headers);
-}
-
-static gboolean download_update_progressbar(struct DownloadVars *dv) {
-
+static void download_update_progressbar(struct DownloadVars *dv) {
+	if (dv->content_length <= 0)
+		return;
 	double ratio = (double) dv->content_downloaded / (double) dv->content_length;
 	gchar *buffer = g_strdup_printf("%.2f %%",ratio*100.0);
 	gtk_progress_bar_set_text(GTK_PROGRESS_BAR(dv->progressbar), buffer);
 	g_free(buffer);
 	gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(dv->progressbar), ratio);
-	
-	return FALSE;
 }
 
-static void download_got_chunk (SoupMessage *msg, SoupBuffer *chunk, struct DownloadVars *dv) {
-	GError *error = NULL;
-	GBytes *bytes = soup_buffer_get_as_bytes (chunk);
-
-	g_output_stream_write_bytes(G_OUTPUT_STREAM(dv->stream), bytes, NULL, &error);
-
-	if (error) {
+static void download_done(struct DownloadVars *dv, enum DownloadResult result, GError *error) {
+	dv->result = result;
+	g_free(dv->reason_phrase);
+	if (error != NULL) {
+		if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+			dv->result = DOWNLOAD_CANCELLED;
 		dv->reason_phrase = g_strdup(error->message);
-		soup_session_cancel_message(dv->session, msg, SOUP_STATUS_IO_ERROR);
+		g_error_free(error);
 	}
-
-	dv->content_downloaded += g_bytes_get_size(bytes);
-
-	if (dv->md5sum_comp != NULL) {
-		g_checksum_update(dv->md5sum_comp, g_bytes_get_data(bytes, NULL), g_bytes_get_size(bytes));
+	else if (result == DOWNLOAD_FAILED)
+		dv->reason_phrase = g_strdup(soup_message_get_reason_phrase(dv->msg));
+	else
+		dv->reason_phrase = NULL;
+	if (dv->input != NULL) {
+		g_input_stream_close(dv->input, NULL, NULL);
+		g_clear_object(&dv->input);
 	}
-	// update progressbar!
-	gdk_threads_add_idle((GSourceFunc) download_update_progressbar, dv);
+	g_main_loop_quit(dv->loop);
 }
 
-static void download_finished(SoupSession *session, SoupMessage *msg, struct DownloadVars *dv) {
-	dv->status_code = msg->status_code;
-	dv->reason_phrase = g_strdup(msg->reason_phrase);
-	g_main_loop_quit(dv->loop);
+static void download_read_cb(GObject *source, GAsyncResult *res, gpointer user_data) {
+	struct DownloadVars *dv = user_data;
+	GError *error = NULL;
+	GBytes *bytes = g_input_stream_read_bytes_finish(G_INPUT_STREAM(source), res, &error);
+
+	if (bytes == NULL) {
+		download_done(dv, DOWNLOAD_FAILED, error);
+		return;
+	}
+	gsize size = g_bytes_get_size(bytes);
+	if (size == 0) {
+		/* end of the body */
+		g_bytes_unref(bytes);
+		download_done(dv, DOWNLOAD_OK, NULL);
+		return;
+	}
+	if (!g_output_stream_write_all(G_OUTPUT_STREAM(dv->stream), g_bytes_get_data(bytes, NULL), size, NULL, NULL, &error)) {
+		g_bytes_unref(bytes);
+		download_done(dv, DOWNLOAD_FAILED, error);
+		return;
+	}
+	dv->content_downloaded += size;
+	if (dv->md5sum_comp != NULL)
+		g_checksum_update(dv->md5sum_comp, g_bytes_get_data(bytes, NULL), size);
+	g_bytes_unref(bytes);
+	download_update_progressbar(dv);
+
+	g_input_stream_read_bytes_async(dv->input, 65536, G_PRIORITY_DEFAULT, dv->cancellable, download_read_cb, dv);
+}
+
+static void download_sent_cb(GObject *source, GAsyncResult *res, gpointer user_data) {
+	struct DownloadVars *dv = user_data;
+	GError *error = NULL;
+	GInputStream *input = soup_session_send_finish(SOUP_SESSION(source), res, &error);
+
+	if (input == NULL) {
+		download_done(dv, DOWNLOAD_FAILED, error);
+		return;
+	}
+	dv->input = input;
+	if (!SOUP_STATUS_IS_SUCCESSFUL(soup_message_get_status(dv->msg))) {
+		download_done(dv, DOWNLOAD_FAILED, NULL);
+		return;
+	}
+	dv->content_length = soup_message_headers_get_content_length(soup_message_get_response_headers(dv->msg));
+	g_input_stream_read_bytes_async(input, 65536, G_PRIORITY_DEFAULT, dv->cancellable, download_read_cb, dv);
 }
 
 static void download_button_clicked_cb(GtkButton *button, struct DownloadVars *dv) {
@@ -192,7 +237,7 @@ static void download_button_clicked_cb(GtkButton *button, struct DownloadVars *d
 	g_value_unset(&prefs);
 
 	for (i = 0 ; i < g_strv_length(download_locations) ; i++) {
-		gchar *url = g_strdup_printf("%s/%s", download_locations[i], dv->filename);
+		g_autofree gchar *url = g_strdup_printf("%s/%s", download_locations[i], dv->filename);
 		g_debug("Trying url %s\n",url);
 
 		GFileOutputStream *stream = g_file_replace(gfile, NULL, FALSE, G_FILE_CREATE_NONE, NULL, &error);
@@ -203,14 +248,25 @@ static void download_button_clicked_cb(GtkButton *button, struct DownloadVars *d
 		}
 		dv->stream = stream;
 		SoupMessage *msg = soup_message_new("GET", url);
+		if (msg == NULL) {
+			g_object_unref(stream);
+			dv->reason_phrase = g_strdup("invalid download URL");
+			rv = -1;
+			continue;
+		}
 		dv->msg = msg;
-		soup_message_body_set_accumulate(msg->response_body, FALSE);
-		g_signal_connect (msg, "got-headers", G_CALLBACK(download_got_headers), dv);
-		g_signal_connect (msg, "got-chunk", G_CALLBACK(download_got_chunk), dv);
+		dv->content_length = 0;
+		dv->content_downloaded = 0;
+		dv->cancellable = g_cancellable_new();
+		if (dv->md5sum_comp != NULL)
+			g_checksum_reset(dv->md5sum_comp);
 
-		soup_session_queue_message(session, msg, (SoupSessionCallback) download_finished, dv);
+		soup_session_send_async(session, msg, G_PRIORITY_DEFAULT, dv->cancellable, download_sent_cb, dv);
 		dv->loop = g_main_loop_new(NULL, TRUE);
 		g_main_loop_run(dv->loop);
+		g_main_loop_unref(dv->loop);
+		g_clear_object(&dv->cancellable);
+		g_clear_object(&dv->msg);
 
 		if (!g_output_stream_close(G_OUTPUT_STREAM(dv->stream), NULL, &error)) {
 			rv = 0;
@@ -218,7 +274,7 @@ static void download_button_clicked_cb(GtkButton *button, struct DownloadVars *d
 		}
 		g_object_unref(dv->stream);
 
-		if (SOUP_STATUS_IS_SUCCESSFUL(dv->status_code)) {
+		if (dv->result == DOWNLOAD_OK) {
 			//checksum check
 			if (dv->md5sum_comp != NULL && strcmp(g_checksum_get_string(dv->md5sum_comp), dv->md5sum_tag) != 0) {
 				//checksums don't match!
@@ -245,7 +301,7 @@ static void download_button_clicked_cb(GtkButton *button, struct DownloadVars *d
 			gtk_progress_bar_set_text(GTK_PROGRESS_BAR(dv->progressbar),"Download finished");
 			break;
 		}
-		else if (dv->status_code == SOUP_STATUS_CANCELLED) {
+		else if (dv->result == DOWNLOAD_CANCELLED) {
 			//aborted
 			g_unlink(dv->download_location);
 			gtk_progress_bar_set_text(GTK_PROGRESS_BAR(dv->progressbar),"Download aborted");
@@ -311,35 +367,41 @@ struct update_data {
 	gchar *message;
 };
 
+/* Blocking GET; the returned stream keeps its message alive. */
+static GInputStream* updater_send_get(SoupSession *session, const gchar *url, GError **error) {
+	SoupMessage *msg = soup_message_new("GET", url);
+	if (msg == NULL) {
+		g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "invalid URL %s", url);
+		return NULL;
+	}
+	GInputStream *stream = soup_session_send(session, msg, NULL, error);
+	if (stream != NULL && !SOUP_STATUS_IS_SUCCESSFUL(soup_message_get_status(msg))) {
+		g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "%s: HTTP %u %s", url, soup_message_get_status(msg), soup_message_get_reason_phrase(msg));
+		g_object_unref(stream);
+		stream = NULL;
+	}
+	if (stream != NULL)
+		g_object_set_data_full(G_OBJECT(stream), "xmi-msim-soup-message", msg, g_object_unref);
+	else
+		g_object_unref(msg);
+	return stream;
+}
+
 static void check_for_updates_thread(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable) {
 	GError *error = NULL;
 	gchar *user_agent = g_strdup_printf("XMI-MSIM " PACKAGE_VERSION " updater using libsoup %d.%d.%d", SOUP_MAJOR_VERSION, SOUP_MINOR_VERSION, SOUP_MICRO_VERSION);
 	SoupSession *session = soup_session_new_with_options(
-		SOUP_SESSION_USER_AGENT, user_agent,
-		SOUP_SESSION_TIMEOUT, 5u,
+		"user-agent", user_agent,
+		"timeout", 5u,
 		NULL);
 	g_free(user_agent);
 
-	SoupRequestHTTP *request = soup_session_request_http(
-		session,
-		"GET",
-		XMIMSIM_GITHUB_TAGS_LOCATION,
-		&error);
-	if (!request) {
-		g_object_unref(session);
-		g_task_return_error(task, error);
-		return;
-	}
-
-	GInputStream *stream = soup_request_send(SOUP_REQUEST(request), NULL, &error);
+	GInputStream *stream = updater_send_get(session, XMIMSIM_GITHUB_TAGS_LOCATION, &error);
 	if (!stream) {
-		g_object_unref(request);
 		g_object_unref(session);
 		g_task_return_error(task, error);
 		return;
 	}
-
-	g_object_unref(request);
 
 	JsonParser *parser = json_parser_new();
 	if (!json_parser_load_from_stream(parser, stream, NULL, &error)) {
@@ -385,27 +447,12 @@ static void check_for_updates_thread(GTask *task, gpointer source_object, gpoint
 	if (g_ascii_strtod(jld->max_version, NULL) > g_ascii_strtod(current_version, NULL)) {
 		ud = g_malloc(sizeof(struct update_data));
 		//get tag message
-		request = soup_session_request_http(
-			session,
-			"GET",
-			jld->url,
-			&error);
-
-		if (!request) {
-			g_object_unref(session);
-			g_task_return_error(task, error);
-			return;
-		}
-
-		stream = soup_request_send(SOUP_REQUEST(request), NULL, &error);
+		stream = updater_send_get(session, jld->url, &error);
 		if (!stream) {
-			g_object_unref(request);
 			g_object_unref(session);
 			g_task_return_error(task, error);
 			return;
 		}
-
-		g_object_unref(request);
 
 		parser = json_parser_new();
 		if (!json_parser_load_from_stream(parser, stream, NULL, &error)) {
@@ -643,14 +690,22 @@ int xmi_msim_gui_updater_download_updates_dialog(XmiMsimGuiApplication *app, gch
 	return rv;
 }
 
-static void download_url_cb(SoupSession *session, SoupMessage *msg, gpointer user_data) {
+static void download_url_cb(GObject *source, GAsyncResult *res, gpointer user_data) {
 	GTask *task = user_data;
-	gboolean rv = SOUP_STATUS_IS_SUCCESSFUL(msg->status_code);
+	SoupMessage *msg = g_task_get_task_data(task);
+	GError *error = NULL;
+	GInputStream *stream = soup_session_send_finish(SOUP_SESSION(source), res, &error);
+	gboolean rv = stream != NULL && SOUP_STATUS_IS_SUCCESSFUL(soup_message_get_status(msg));
 	if (!rv) {
-		g_warning("soup failure: %s", msg->reason_phrase);
+		g_warning("soup failure: %s", error != NULL ? error->message : soup_message_get_reason_phrase(msg));
+	}
+	g_clear_error(&error);
+	if (stream != NULL) {
+		g_input_stream_close(stream, NULL, NULL);
+		g_object_unref(stream);
 	}
 
-	g_object_unref(session);
+	g_object_unref(source);
 	g_task_return_boolean(task, rv);
 	g_object_unref(task);
 }
@@ -671,12 +726,20 @@ void xmi_msim_gui_updater_check_download_url_async(GtkListStore *store, gchar *d
 
 	gchar *user_agent = g_strdup_printf("XMI-MSIM " PACKAGE_VERSION " updater using libsoup %d.%d.%d", SOUP_MAJOR_VERSION, SOUP_MINOR_VERSION, SOUP_MICRO_VERSION);
 	SoupSession *session = soup_session_new_with_options(
-		SOUP_SESSION_USER_AGENT, user_agent,
-		SOUP_SESSION_TIMEOUT, 10u,
+		"user-agent", user_agent,
+		"timeout", 10u,
 		NULL);
 	g_free(user_agent);
 	SoupMessage *msg = soup_message_new("HEAD", url);
-	soup_session_queue_message (session, msg, download_url_cb, task); // non-blocking!
+	g_free(url);
+	if (msg == NULL) {
+		g_object_unref(session);
+		g_task_return_boolean(task, FALSE);
+		g_object_unref(task);
+		return;
+	}
+	g_task_set_task_data(task, msg, g_object_unref);
+	soup_session_send_async(session, msg, G_PRIORITY_DEFAULT, NULL, download_url_cb, task); // non-blocking!
 
 }
 

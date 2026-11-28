@@ -1,5 +1,10 @@
-if not soup_dep.found()
-  error('The test suite needs libsoup-2.4 to download its data files: install it or configure with -Dtests=false')
+# The tests take their data files from a clone of the wiki next to the source
+# tree when there is one, and download them otherwise.
+fs = import('fs')
+wiki_dir = meson.project_source_root() / '..' / 'xmimsim.wiki'
+if not soup_dep.found() and not fs.is_dir(wiki_dir)
+  error('''The test suite needs its data files: clone https://github.com/tschoonj/xmimsim.wiki.git
+next to the source tree, install libsoup-3.0 to download them, or configure with -Dtests=false''')
 endif
 
 test_inc = [top_inc, inc, include_directories('.', '../src')]
@@ -8,12 +13,12 @@ test_c_args = ['-DABS_TOP_SRCDIR="@0@"'.format(meson.project_source_root())]
 libxmimsim_test = static_library('xmimsim-test', 'libxmimsim-test.c',
   include_directories: test_inc,
   c_args: test_c_args,
-  dependencies: [libxmimsim_dep, soup_dep, glib_dep, xml2_dep, xraylib_dep],
+  dependencies: [libxmimsim_dep, soup_dep, glib_dep, gio_dep, xml2_dep, xraylib_dep],
 )
 libxmimsim_test_dep = declare_dependency(
   link_with: libxmimsim_test,
   include_directories: test_inc,
-  dependencies: [libxmimsim_dep, soup_dep, glib_dep, gio_dep, xml2_dep, xslt_dep, xraylib_dep],
+  dependencies: [libxmimsim_dep, glib_dep, gio_dep, xml2_dep, xslt_dep, xraylib_dep],
 )
 
 test_env = environment()

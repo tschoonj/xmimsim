@@ -1,7 +1,7 @@
 option('gui', type: 'feature', value: 'auto',
        description: 'Build the GTK3 graphical user interface (needs gtkmm-plplot-2.0 and libpeas-1.0)')
 option('updater', type: 'feature', value: 'disabled',
-       description: 'Build the GUI automatic update checker (needs json-glib and libsoup-2.4)')
+       description: 'Build the GUI update checker (needs json-glib and libsoup-3.0)')
 option('mpi', type: 'feature', value: 'disabled',
        description: 'Build xmimsim with MPI support')
 option('opencl', type: 'feature', value: 'auto',
@@ -13,6 +13,6 @@ option('custom-detector-response', type: 'boolean', value: false,
 option('introspection', type: 'feature', value: 'auto',
        description: 'Generate GObject introspection data (Python bindings)')
 option('tests', type: 'boolean', value: true,
-       description: 'Build the test suite (needs libsoup-2.4)')
+       description: 'Build the test suite (downloads its data with libsoup-3.0, or uses ../xmimsim.wiki)')
 option('mac-integration', type: 'boolean', value: false,
        description: 'Build for the macOS app bundle: data files are looked up in the bundle resources (needs GTK with the Quartz backend)')

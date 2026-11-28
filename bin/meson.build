@@ -3,9 +3,6 @@ src_and_bin_inc = [top_inc, inc, src_inc, bin_inc]
 bin_c_args = strict_cflags
 
 cli_deps = [libxmimsim_dep, glib_dep, gmodule_dep, xml2_dep, xraylib_dep]
-if soup_dep.found()
-  cli_deps += soup_dep.partial_dependency(compile_args: true)
-endif
 
 # ---------------------------------------------------------------------------
 # Command line tools
