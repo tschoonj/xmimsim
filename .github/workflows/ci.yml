@@ -138,3 +138,70 @@ jobs:
           name: testlog-macos-gui-${{ matrix.gui }}
           path: build/meson-logs/
 
+  windows:
+    name: Windows (GUI ${{ matrix.gui }})
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gui: disabled
+            options: -Dgui=disabled
+            packages: ''
+          - gui: enabled
+            options: -Dgui=enabled -Dupdater=enabled
+            # PLplot's pkg-config file links its wxWidgets driver: the
+            # wxWidgets import libraries come with wxwidgets3.2-msw
+            packages: gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p wxwidgets3.2-msw:p
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: >-
+            gcc:p gcc-fortran:p libgomp:p meson:p ninja:p pkgconf:p cmake:p
+            hdf5:p libxml2:p libxslt:p glib2:p libsoup3:p
+            gobject-introspection:p python-gobject:p
+            opencl-icd:p opencl-headers:p
+            ${{ matrix.packages }}
+
+      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
+        run: .github/scripts/build-deps.sh "$HOME/deps" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
+
+      - name: Test data
+        run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
+
+      - name: Configure
+        run: |
+          export PKG_CONFIG_PATH="$HOME/deps/lib/pkgconfig"
+          meson setup build --prefix="$HOME/inst" -Dcustom-detector-response=true ${{ matrix.options }}
+
+      - name: Build
+        run: |
+          # introspection runs a program linked to the xraylib and easyRNG DLLs
+          export PATH="$HOME/deps/bin:$PATH"
+          meson compile -C build
+
+      - name: Test
+        run: |
+          export PATH="$HOME/deps/bin:$PATH"
+          meson test -C build --print-errorlogs
+
+      - name: Install
+        run: |
+          meson install -C build --quiet
+          PATH="$HOME/deps/bin:$HOME/inst/bin:$PATH" xmimsim-cli --version
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: testlog-windows-gui-${{ matrix.gui }}
+          path: build/meson-logs/
