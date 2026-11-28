@@ -121,7 +121,8 @@ cdata.set('EASYRNG_VERSION', rng_dep.version())
 # ---------------------------------------------------------------------------
 # Optional dependencies
 # ---------------------------------------------------------------------------
-soup_dep = dependency('libsoup-2.4', version: '>= 2.42.0', required: false)
+# libsoup: GUI update checker, and downloading test data
+soup_dep = dependency('libsoup-3.0', version: '>= 3.0', required: false)
 have += {'LIBSOUP': soup_dep.found()}
 
 gui_deps = []
@@ -162,7 +163,7 @@ if gui_enabled and not get_option('updater').disabled()
   if json_glib_dep.found() and soup_dep.found()
     updater_enabled = true
   elif get_option('updater').enabled()
-    error('The updater needs json-glib-1.0 and libsoup-2.4')
+    error('The updater needs json-glib-1.0 and libsoup-3.0')
   endif
 endif
 have += {'JSONGLIB': updater_enabled}
@@ -271,7 +272,7 @@ if gui_enabled
     version: version,
     libraries: '-L${libdir} -lxmimsim-gui -lxmimsim',
     requires: ['libxmimsim = ' + version, 'gtkmm-plplot-2.0 >= 2.4', 'libpeas-1.0 >= 1.22.0'],
-    requires_private: updater_enabled ? ['json-glib-1.0 >= 0.8', 'libsoup-2.4 >= 2.42.0'] : [],
+    requires_private: updater_enabled ? ['json-glib-1.0 >= 0.8', 'libsoup-3.0'] : [],
     subdirs: 'xmimsim-gui',
   )
 endif

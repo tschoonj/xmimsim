@@ -57,13 +57,6 @@ libxmimsim_deps = [
   gobject_dep, gmodule_dep, xraylib_dep, xraylib_f03_dep, rng_dep, openmp_dep,
   m_dep, dl_dep,
 ]
-if updater_enabled
-  # xmi_soup_session_new(), used by the updater
-  libxmimsim_deps += soup_dep
-elif soup_dep.found()
-  # xmi_aux.c reports the libsoup version: headers only
-  libxmimsim_deps += soup_dep.partial_dependency(compile_args: true)
-endif
 if mac_integration
   libxmimsim_deps += dependency('appleframeworks', modules: ['Foundation'])
 endif
@@ -71,6 +64,13 @@ foreach d : gui_deps + (updater_enabled ? [json_glib_dep] : [])
   # xmi_aux.c reports the GTK, gtkmm-plplot and json-glib versions: headers only
   libxmimsim_deps += d.partial_dependency(compile_args: true)
 endforeach
+if updater_enabled
+  # xmi_soup_session_new(), used by the updater
+  libxmimsim_deps += soup_dep
+elif soup_dep.found()
+  # xmi_aux.c reports the libsoup version: headers only
+  libxmimsim_deps += soup_dep.partial_dependency(compile_args: true)
+endif
 
 libxmimsim = shared_library('xmimsim',
   libxmimsim_sources, xmi_resources,
@@ -88,7 +88,9 @@ libxmimsim = shared_library('xmimsim',
 libxmimsim_dep = declare_dependency(
   link_with: libxmimsim,
   include_directories: inc,
-  dependencies: [glib_dep, gobject_dep, xml2_dep, xraylib_dep],
+  dependencies: [glib_dep, gobject_dep, xml2_dep, xraylib_dep] +
+    # xmi_private.h includes libsoup/soup.h when the updater is built
+    (updater_enabled ? [soup_dep.partial_dependency(compile_args: true)] : []),
 )
 
 # The Fortran modules are part of the API used by Fortran detector response
