@@ -364,7 +364,7 @@ static void init_globals() {
 	if (NtSuspendProcess) {
 		return;
 	}
-	HMODULE ntdll = LoadLibrary( "ntdll.dll" );
+	HMODULE ntdll = LoadLibraryA( "ntdll.dll" );
 	if (ntdll) {
 		NtSuspendProcess = (pNtSuspendProcess)GetProcAddress(ntdll, "NtSuspendProcess" );
 		NtResumeProcess = (pNtResumeProcess)GetProcAddress(ntdll, "NtResumeProcess" );
