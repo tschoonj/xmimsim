@@ -102,6 +102,8 @@ void xmi_msim_gui_osx_window_enable_full_screen(GtkWidget *window) {
 	[qwindow setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
 }
 
+#ifdef MAC_INTEGRATION
+/* only the app bundle has the resources this sets up (xmi_resources_mac.m) */
 void xmi_msim_gui_osx_bundle_init(void) {
 	gchar *bundle_res = xmi_application_get_resource_path();
 
@@ -146,3 +148,4 @@ void xmi_msim_gui_osx_bundle_init(void) {
 	g_free(bundle_etc);
 	g_free(bundle_res);
 }
+#endif
