@@ -75,7 +75,7 @@ void xmi_msim_gui_utils_open_email(const char *address) {
   	LSOpenCFURLRef(url,NULL);
   	CFRelease(url);
 #elif defined(G_OS_WIN32)
-	ShellExecute(NULL, "open", link, NULL, NULL, SW_SHOWNORMAL);
+	ShellExecuteA(NULL, "open", link, NULL, NULL, SW_SHOWNORMAL);
 #else
 	pid_t pid;
 	char * const argv[] = {(char *) "xdg-email", link, NULL};
@@ -104,7 +104,7 @@ void xmi_msim_gui_utils_open_url(const char *link) {
   	LSOpenCFURLRef(url,NULL);
   	CFRelease(url);
 #elif defined(G_OS_WIN32)
-	ShellExecute(NULL, "open", link, NULL, NULL, SW_SHOWNORMAL);
+	ShellExecuteA(NULL, "open", link, NULL, NULL, SW_SHOWNORMAL);
 #else
 	pid_t pid;
 	char * const argv[] = {(char *) "xdg-open", (char *) link, NULL};
