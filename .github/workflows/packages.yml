@@ -1,0 +1,276 @@
+name: Packages
+
+# Self-contained Windows installer and macOS app bundle. They are built for
+# tags, on demand, and when the packaging files change.
+on:
+  push:
+    tags: ['XMI-MSIM-*']
+    branches: ['**']
+    paths:
+      - windows/**
+      - osx/**
+      - .github/workflows/packages.yml
+  pull_request:
+    paths:
+      - windows/**
+      - osx/**
+      - .github/workflows/packages.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # xmimsimdata.h5 does not depend on the platform; it takes a while to
+  # generate, so it is cached until its generator or xraylib changes.
+  database:
+    name: Data file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache key
+        id: key
+        run: |
+          sha=$(git ls-remote https://github.com/tschoonj/xraylib.git refs/heads/master | cut -c1-12)
+          echo "xraylib=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Cached data file
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: xmimsimdata.h5
+          key: xmimsimdata-${{ steps.key.outputs.xraylib }}-${{ hashFiles('src/xmi_data.c', 'src/xmi_data_f.F90', 'bin/xmimsim-db.c') }}
+
+      - name: Install packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gfortran meson ninja-build pkg-config \
+            libglib2.0-dev libxml2-dev libxslt1-dev libhdf5-dev libsoup-3.0-dev
+
+      - name: Generate
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          .github/scripts/build-deps.sh "$RUNNER_TEMP/deps"
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/deps/lib/pkgconfig"
+          meson setup build --buildtype=release -Dgui=disabled -Dtests=false \
+            -Dintrospection=disabled -Dopencl=disabled
+          meson compile -C build xmimsim-db
+          LD_LIBRARY_PATH="$RUNNER_TEMP/deps/lib" ./build/bin/xmimsim-db xmimsimdata.h5
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: xmimsimdata
+          path: xmimsimdata.h5
+          retention-days: 7
+
+  windows:
+    name: Windows installer
+    needs: database
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: >-
+            gcc:p gcc-fortran:p libgomp:p meson:p ninja:p pkgconf:p cmake:p
+            hdf5:p libxml2:p libxslt:p glib2:p libsoup3:p glib-networking:p
+            gobject-introspection:p python-gobject:p
+            opencl-icd:p opencl-headers:p
+            gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p wxwidgets3.2-msw:p
+            adwaita-icon-theme:p hicolor-icon-theme:p ca-certificates:p ntldd:p
+
+      - name: Build xraylib, easyRNG and gtkmm-plplot
+        run: .github/scripts/build-deps.sh "$HOME/deps" --gui
+
+      - name: Configure
+        run: |
+          export PKG_CONFIG_PATH="$HOME/deps/lib/pkgconfig"
+          BUNDLE=$(cygpath -u "$RUNNER_TEMP")/XMI-MSIM
+          meson setup build --prefix="$BUNDLE" --buildtype=release \
+            -Dgui=enabled -Dupdater=enabled -Dtests=false
+          VERSION=$(meson introspect build --projectinfo | python -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          {
+            echo "BUNDLE=$BUNDLE"
+            echo "BUNDLE_WIN=$(cygpath -w "$BUNDLE")"
+            echo "VERSION=$VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          export PATH="$HOME/deps/bin:$PATH"
+          meson compile -C build
+          meson install -C build --quiet
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: xmimsimdata
+          path: data
+
+      - name: Bundle
+        run: windows/make-bundle.sh "$BUNDLE" "$HOME/deps" data/xmimsimdata.h5
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc /Q "/DMyAppVersion=$env:VERSION" "/DBundleDir=$env:BUNDLE_WIN" `
+            "/DSrcDir=$env:GITHUB_WORKSPACE" "/DOutputDir=$env:RUNNER_TEMP\installer" `
+            windows\xmimsim.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem "$env:RUNNER_TEMP\installer"
+
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem "$env:RUNNER_TEMP\installer\*.exe").FullName
+          $dir = 'C:\XMI-MSIM'
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList `
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TYPE=full', "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\install.log"
+          if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
+          Get-ItemProperty 'HKLM:\Software\XMI-MSIM\data'
+
+          # nothing from MSYS2 or the build on the PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & "$dir\bin\xmimsim-cli.exe" --version
+          if ($LASTEXITCODE) { throw 'xmimsim-cli --version failed' }
+
+          # a short simulation: XML catalog, data file and DLLs via the registry
+          Set-Location $env:RUNNER_TEMP
+          (Get-Content "$dir\Examples\srm1155.xmsi") `
+            -replace '<n_photons_interval>\d+', '<n_photons_interval>1000' `
+            -replace '<n_photons_line>\d+', '<n_photons_line>10000' `
+            -replace '<outputfile>.*</outputfile>', '<outputfile>smoke.xmso</outputfile>' |
+            Set-Content smoke.xmsi
+          & "$dir\bin\xmimsim-cli.exe" --disable-gpu --set-threads=2 smoke.xmsi
+          if ($LASTEXITCODE -or -not (Test-Path smoke.xmso)) { throw 'simulation failed' }
+
+          # the GUI must at least load all its DLLs
+          $gui = Start-Process "$dir\bin\xmimsim-gui.exe" -ArgumentList '--help' -PassThru
+          if (-not $gui.WaitForExit(30000)) { $gui.Kill() }
+          elseif ($gui.ExitCode -in -1073741515, -1073741511) {
+            throw "xmimsim-gui could not load a DLL (exit code $($gui.ExitCode))"
+          }
+
+          $p = Start-Process "$dir\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          if ($p.ExitCode) { throw "uninstaller exit code $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: XMI-MSIM-windows-installer
+          path: ${{ runner.temp }}/installer/*.exe
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: windows-install-log
+          path: ${{ runner.temp }}/install.log
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS app (${{ matrix.arch }})
+    needs: database
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+    env:
+      DEPS: ${{ github.workspace }}/../deps
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install packages
+        run: |
+          brew update
+          brew install meson ninja pkg-config gcc llvm hdf5 glib libxml2 libxslt \
+            libsoup glib-networking gobject-introspection pygobject3 \
+            gtkmm3 plplot libpeas json-glib adwaita-icon-theme ca-certificates
+
+      - name: Set up compilers
+        run: |
+          BREW=$(brew --prefix)
+          {
+            echo "FC=gfortran"
+            echo "CC=$BREW/opt/llvm/bin/clang"
+            echo "CXX=$BREW/opt/llvm/bin/clang++"
+            echo "OBJC=$BREW/opt/llvm/bin/clang"
+            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib -Wl,-rpath,$DEPS/lib"
+            echo "PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
+          } >> "$GITHUB_ENV"
+
+      - name: Build xraylib, easyRNG and gtkmm-plplot
+        run: .github/scripts/build-deps.sh "$DEPS" --gui
+
+      - name: Build
+        run: |
+          meson setup build --prefix="$RUNNER_TEMP/inst" --buildtype=release \
+            -Dgui=enabled -Dupdater=enabled -Dmac-integration=true -Dtests=false
+          meson compile -C build
+          meson install -C build --quiet
+          echo "VERSION=$(meson introspect build --projectinfo | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: xmimsimdata
+          path: data
+
+      - name: Bundle
+        run: |
+          python3 osx/make-bundle.py --prefix "$RUNNER_TEMP/inst" --deps "$DEPS" \
+            --data data/xmimsimdata.h5 --version "$VERSION" --output "$RUNNER_TEMP/app" --dmg
+
+      - name: Run without Homebrew
+        run: |
+          APP="$RUNNER_TEMP/app/XMI-MSIM.app"
+          RES="$APP/Contents/Resources"
+          # hide everything the bundle must not depend on
+          BREW=$(brew --prefix)
+          sudo mv "$BREW" "$BREW.off"
+          mv "$DEPS" "$DEPS.off"
+          mv "$RUNNER_TEMP/inst" "$RUNNER_TEMP/inst.off"
+          restore() {
+            sudo mv "$BREW.off" "$BREW"; mv "$DEPS.off" "$DEPS"; mv "$RUNNER_TEMP/inst.off" "$RUNNER_TEMP/inst"
+          }
+          trap restore EXIT
+
+          "$RES/xmimsim" --version
+          cd "$RUNNER_TEMP"
+          sed -e 's|<n_photons_interval>[0-9]*|<n_photons_interval>1000|' \
+              -e 's|<n_photons_line>[0-9]*|<n_photons_line>10000|' \
+              -e 's|<outputfile>.*</outputfile>|<outputfile>smoke.xmso</outputfile>|' \
+              "$GITHUB_WORKSPACE/examples/srm1155.xmsi" > smoke.xmsi
+          "$RES/xmimsim" --disable-gpu --set-threads=2 smoke.xmsi
+          test -s smoke.xmso
+
+          # the GUI must at least load all its libraries
+          rc=0
+          perl -e 'alarm 30; exec @ARGV' "$APP/Contents/MacOS/xmimsim-gui" --help || rc=$?
+          if [ $rc -ne 0 ] && [ $rc -ne 142 ]; then
+            echo "xmimsim-gui exited with $rc"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: XMI-MSIM-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/app/*.dmg

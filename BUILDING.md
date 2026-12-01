@@ -86,3 +86,19 @@ Generate the interaction database once (takes several minutes):
 ```sh
 $HOME/xmimsim/bin/xmimsim-db $HOME/xmimsim/share/xmimsim/xmimsimdata.h5
 ```
+
+## Windows installer and macOS app
+
+The `Packages` workflow (`.github/workflows/packages.yml`) builds both, with
+the interaction database included, and uploads them as workflow artifacts:
+
+- **Windows**: in an MSYS2 UCRT64 shell, configure with
+  `--prefix=<bundle dir> -Dgui=enabled -Dupdater=enabled`, `meson install`,
+  then `windows/make-bundle.sh <bundle dir> <deps prefix> xmimsimdata.h5`
+  copies the DLLs, GTK, PLplot and Python runtime data into that tree, and
+  `iscc /DMyAppVersion=<version> /DBundleDir=<bundle dir> windows\xmimsim.iss`
+  packs it. The installer writes the `HKLM\Software\XMI-MSIM` keys.
+- **macOS**: with Homebrew, configure with `-Dgui=enabled -Dmac-integration=true`,
+  `meson install`, then
+  `osx/make-bundle.py --prefix <prefix> --deps <deps prefix> --data xmimsimdata.h5 --version <version> --output <dir> --dmg`
+  builds `XMI-MSIM.app` (ad hoc signed) and a dmg.

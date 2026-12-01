@@ -125,21 +125,35 @@ void xmi_msim_gui_osx_bundle_init(void) {
 	g_setenv("GTK_PATH", bundle_res, TRUE);
 
 	{
-		gchar *env_value = g_build_filename(bundle_data, "plplot5.15.0", NULL);
+		gchar *env_value = g_build_filename(bundle_data, "plplot", NULL);
 		g_setenv("PLPLOT_LIB", env_value, TRUE);
 		g_free(env_value);
-	}
-
-	{
-		gchar *env_value = g_build_filename(bundle_lib, "gdk-pixbuf-2.0", "2.10.0", "loaders.cache", NULL);
-		g_setenv("GDK_PIXBUF_MODULE_FILE", env_value, TRUE);
+		env_value = g_build_filename(bundle_lib, "plplot", "drivers", NULL);
+		g_setenv("PLPLOT_DRV_DIR", env_value, TRUE);
 		g_free(env_value);
 	}
 
+	/* The loaders cache refers to the loaders with @RESOURCES@ in place of
+	 * the bundle location, which is only known now: write a copy with the
+	 * real paths to the user cache directory. */
 	{
-		gchar *env_value = g_build_filename(bundle_etc, "gtk-3.0", "gtk.immodules", NULL);
-		g_setenv("GTK_IM_MODULE_FILE", env_value, TRUE);
-		g_free(env_value);
+		gchar *cache_in = g_build_filename(bundle_lib, "gdk-pixbuf-2.0", "2.10.0", "loaders.cache", NULL);
+		gchar *contents = NULL;
+		if (g_file_get_contents(cache_in, &contents, NULL, NULL)) {
+			gchar **parts = g_strsplit(contents, "@RESOURCES@", -1);
+			gchar *fixed = g_strjoinv(bundle_res, parts);
+			gchar *cache_dir = g_build_filename(g_get_user_cache_dir(), "xmimsim", NULL);
+			gchar *cache_out = g_build_filename(cache_dir, "loaders.cache", NULL);
+			g_mkdir_with_parents(cache_dir, 0755);
+			if (g_file_set_contents(cache_out, fixed, -1, NULL))
+				g_setenv("GDK_PIXBUF_MODULE_FILE", cache_out, TRUE);
+			g_strfreev(parts);
+			g_free(fixed);
+			g_free(cache_dir);
+			g_free(cache_out);
+			g_free(contents);
+		}
+		g_free(cache_in);
 	}
 
 	g_free(bundle_lib);

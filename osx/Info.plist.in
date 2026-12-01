@@ -23,15 +23,11 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright 2010-2015 Tom Schoonjans and Laszlo Vincze, GNU General Public License.</string>
+	<string>Copyright 2010-2026 Tom Schoonjans and Laszlo Vincze, GNU General Public License.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>Education</string>
-	<key>LSArchitecturePriority</key>
-	<array>
-		<string>x86_64</string>
-	</array>
 	<key>LSMinimumSystemVersion</key>
-	<string>10.13.6</string>
+	<string>@MINIMUM_SYSTEM_VERSION@</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
