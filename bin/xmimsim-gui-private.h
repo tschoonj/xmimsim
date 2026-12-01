@@ -152,6 +152,10 @@ struct _XmiMsimGuiApplicationWindow {
 
 void after_generate_cb(XmiMsimGuiSourceAbstract *source, GError *error, XmiMsimGuiSourcesDialog *dialog);
 
+/* called by the sources dialog when the plug-in engine adds or removes a source */
+void xmi_msim_gui_source_abstract_activate(XmiMsimGuiSourceAbstract *source);
+void xmi_msim_gui_source_abstract_deactivate(XmiMsimGuiSourceAbstract *source);
+
 #define DATA_COMMON_WEIGHT_FRACTION common_weight_fraction_data_quark()
 GQuark common_weight_fraction_data_quark(void);
 

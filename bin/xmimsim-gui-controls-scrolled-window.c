@@ -26,9 +26,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmimsim-gui-application-window.h"
 #include "xmi_aux.h"
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-  #include "xmi_google_analytics.h"
-#endif
 
 enum {
 	FINISHED_EVENT,
@@ -502,10 +499,6 @@ static void play_button_clicked_cb(GtkWidget *button, XmiMsimGuiControlsScrolled
 	self->output_file = g_strdup(xmi_msim_gui_undo_manager_get_output_filename(self->manager));
 	// if saved -> start job	
 
-#ifdef HAVE_GOOGLE_ANALYTICS
-	XmiMsimGoogleAnalyticsTracker *tracker = xmi_msim_google_analytics_tracker_get_global();
-	xmi_msim_google_analytics_tracker_send_event(tracker, "XMI-MSIM-GUI", "SIMULATION-START", NULL, NULL);
-#endif
 
 	//freeze gui except for pause and stop buttons
 	gtk_widget_set_sensitive(self->playButton, FALSE);

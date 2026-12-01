@@ -15,18 +15,18 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <xmi_config.h>
+#include <config.h>
+#include "xmi_private.h"
 #include <math.h>
 #include <unistd.h>
 
-#ifndef XMI_MSIM_HAVE_LIBSOUP
-#error "libsoup is required to run the testsuite!"
-#endif
-
 #include "libxmimsim-test.h"
+#ifdef HAVE_LIBSOUP
 #include <libsoup/soup.h>
+#endif
 #include <stdio.h>
 #include <glib.h>
+#include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <stdlib.h>
 #include <assert.h>
@@ -48,7 +48,6 @@ int test_init (void) {
 }
 
 int test_download_file(char *url) {
-	FILE *fp;
 	int rv = 0;
 
 	GFile *url_file = g_file_new_for_uri(url);
@@ -62,31 +61,35 @@ int test_download_file(char *url) {
 	GFile *local_outputfile_copy = g_file_new_for_path(outputfile);
 
 	if (!g_file_copy(local_outputfile, local_outputfile_copy, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, NULL)) {
-		g_debug("local copying failed!");
+#ifdef HAVE_LIBSOUP
+		g_debug("no local copy: downloading %s", url);
+		GError *error = NULL;
 		SoupSession *session = soup_session_new();
-		SoupMessage *msg = soup_message_new ("GET", url);
-		soup_session_send_message (session, msg); // blocking!
+		SoupMessage *msg = soup_message_new("GET", url);
+		GBytes *body = soup_session_send_and_read(session, msg, NULL, &error); // blocking!
 
-		if (SOUP_STATUS_IS_SUCCESSFUL(msg->status_code)) {
-			fp = g_fopen(outputfile, "wb");
-			if (!fp) {
-				g_warning("Could not open %s for writing!", outputfile);
-			}
-			else {
-				fwrite (msg->response_body->data,
-					1,
-					msg->response_body->length,
-					fp);
-				fclose (fp);
-				rv = 1;
-			}
+		if (body == NULL) {
+			g_warning("Could not download %s: %s", url, error->message);
+			g_error_free(error);
+		}
+		else if (!SOUP_STATUS_IS_SUCCESSFUL(soup_message_get_status(msg))) {
+			g_warning("Could not download %s: HTTP %u %s", url, soup_message_get_status(msg), soup_message_get_reason_phrase(msg));
+		}
+		else if (!g_file_set_contents(outputfile, g_bytes_get_data(body, NULL), g_bytes_get_size(body), &error)) {
+			g_warning("Could not write %s: %s", outputfile, error->message);
+			g_error_free(error);
 		}
 		else {
-			g_warning("libsoup error message: %s", msg->reason_phrase);
+			rv = 1;
 		}
 
+		if (body)
+			g_bytes_unref(body);
 		g_object_unref(msg);
 		g_object_unref(session);
+#else
+		g_warning("%s not found in ../xmimsim.wiki, and built without libsoup to download it", outputfile);
+#endif
 	}
 	else {
 		rv = 1;
@@ -296,7 +299,7 @@ int replace_xml_tag(const char *filename_old, const char *filename_new,  const c
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XMI_XML_PARSE_OPTIONS)) == NULL) {
 		xmlFreeParserCtxt(ctx);
 		return 0;
 	}
@@ -333,7 +336,6 @@ int replace_xml_tag(const char *filename_old, const char *filename_new,  const c
 
 	xmlNodeSetContent(node, BAD_CAST new_value);
 
-	xmlThrDefIndentTreeOutput(2);
 
 	if (xmlSaveFormatFileEnc(filename_new, doc, NULL, 1) == -1) {
 		return 0;
@@ -354,7 +356,7 @@ int remove_xml_tags(const char *filename_old, const char *filename_new,  const c
 		return 0;
 	}
 
-	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)) == NULL) {
+	if ((doc = xmlCtxtReadFile(ctx, filename_old, NULL, XMI_XML_PARSE_OPTIONS)) == NULL) {
 		xmlFreeParserCtxt(ctx);
 		return 0;
 	}
@@ -393,7 +395,6 @@ int remove_xml_tags(const char *filename_old, const char *filename_new,  const c
 	xmlXPathFreeObject(xpathObj);
 	xmlXPathFreeContext(xpathCtx);
 
-	xmlThrDefIndentTreeOutput(2);
 
 	if (xmlSaveFormatFileEnc(filename_new, doc, NULL, 1) == -1) {
 		return 0;

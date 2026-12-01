@@ -1,0 +1,18 @@
+option('gui', type: 'feature', value: 'auto',
+       description: 'Build the GTK3 graphical user interface (needs gtkmm-plplot-2.0 and libpeas-2)')
+option('updater', type: 'feature', value: 'disabled',
+       description: 'Build the GUI update checker (needs json-glib and libsoup-3.0)')
+option('mpi', type: 'feature', value: 'disabled',
+       description: 'Build xmimsim with MPI support')
+option('opencl', type: 'feature', value: 'auto',
+       description: 'Build the OpenCL solid angle grid plug-in')
+option('metal', type: 'feature', value: 'auto',
+       description: 'Build the Metal solid angle grid plug-in (macOS only)')
+option('custom-detector-response', type: 'boolean', value: false,
+       description: 'Build and install the example custom detector response plug-ins')
+option('introspection', type: 'feature', value: 'auto',
+       description: 'Generate GObject introspection data (Python bindings)')
+option('tests', type: 'boolean', value: true,
+       description: 'Build the test suite (downloads its data with libsoup-3.0, or uses ../xmimsim.wiki)')
+option('mac-integration', type: 'boolean', value: false,
+       description: 'Build for the macOS app bundle: data files are looked up in the bundle resources (needs GTK with the Quartz backend)')

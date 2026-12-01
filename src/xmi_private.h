@@ -23,11 +23,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <glib.h>
 #include <stdint.h>
 #ifndef __GI_SCANNER__
-#if defined(HAVE_JSONGLIB) || defined(HAVE_GOOGLE_ANALYTICS)
+#ifdef HAVE_JSONGLIB
 #include <libsoup/soup.h>
 #endif
 #endif
 #include "xmi_solid_angle.h"
+#include <libxml/parser.h>
+
+/* Options for reading XMI-MSIM files. Since libxml2 2.14 the parser only
+ * decompresses input when asked to, and XMSA archives are gzip-compressed. */
+#ifndef __GI_SCANNER__
+#if LIBXML_VERSION >= 21400
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR | XML_PARSE_UNZIP)
+#else
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)
+#endif
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -85,7 +96,7 @@ int xmi_solid_angle_calculation_metal(xmi_inputFPtr inputFPtr, xmi_solid_angle *
 int xmi_solid_angle_calculation_f(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo);
 
 #ifndef __GI_SCANNER__
-#if defined(HAVE_JSONGLIB) || defined(HAVE_GOOGLE_ANALYTICS)
+#ifdef HAVE_JSONGLIB
 SoupSession* xmi_soup_session_new(const gchar *user_agent);
 #endif
 #endif

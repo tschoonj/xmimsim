@@ -22,21 +22,12 @@ USE :: xmimsim_glib
 USE :: omp_lib
 USE, INTRINSIC :: ISO_C_BINDING
 USE, INTRINSIC :: ISO_FORTRAN_ENV
-#ifdef HAVE_EASYRNG
 USE :: easyRNG, ONLY : &
         xmi_rng_type => easy_rng_type, &
         xmi_rng_mt19937 => easy_rng_mt19937, &
         xmi_rng_alloc => easy_rng_alloc, &
         xmi_rng_set => easy_rng_set, &
         xmi_rng_free => easy_rng_free
-#else
-USE :: fgsl, ONLY : &
-        xmi_rng_type => fgsl_rng_type, &
-        xmi_rng_mt19937 => fgsl_rng_mt19937, &
-        xmi_rng_alloc => fgsl_rng_alloc, &
-        xmi_rng_set => fgsl_rng_set, &
-        xmi_rng_free => fgsl_rng_free
-#endif
 
 INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 1024, grid_dims_theta_n = 1024
 !INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 500, grid_dims_theta_n = 500

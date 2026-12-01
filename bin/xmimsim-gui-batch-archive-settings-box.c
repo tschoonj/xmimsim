@@ -16,6 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "xmimsim-gui-batch-archive-settings-box.h"
+#include "xmi_private.h"
 #include "xmimsim-gui-compat.h"
 #include "xmimsim-gui-utils.h"
 #include "xmimsim-gui-private.h"
@@ -653,7 +654,7 @@ static void xmi_msim_gui_batch_archive_settings_box_constructed(GObject *gobject
 	gtk_container_set_border_width(GTK_CONTAINER(gobject), 3);
 
 	// read the input-file into its XML structure, for XPath manipulation
-	xmlDocPtr doc = xmlReadFile(self->input_file, NULL, XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR);
+	xmlDocPtr doc = xmlReadFile(self->input_file, NULL, XMI_XML_PARSE_OPTIONS);
 	g_assert(doc != NULL);
 	
 	// read the input-file into our XMI-MSIM struct

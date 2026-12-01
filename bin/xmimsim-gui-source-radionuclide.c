@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <libpeas/peas.h>
+#include <libpeas.h>
 
 enum {
 	ACTIVITY_UNIT_mCi = 0,

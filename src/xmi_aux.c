@@ -174,10 +174,6 @@ char *xmi_version_string() {
 	g_string_append_printf(string, "libxml2 %s,\n", LIBXML_DOTTED_VERSION);
 	//libxslt
 	g_string_append_printf(string, "libxslt %s, ", LIBXSLT_DOTTED_VERSION);
-#ifdef FGSL_VERSION
-	//fgsl
-	g_string_append_printf(string, "fgsl %s, ", G_STRINGIFY(FGSL_VERSION));
-#endif
 #ifdef EASYRNG_VERSION
 	g_string_append_printf(string, "easyRNG %s, ", G_STRINGIFY(EASYRNG_VERSION));
 #endif
@@ -676,15 +672,15 @@ DllMain (HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
 #endif
 #endif
 
-#if defined(HAVE_JSONGLIB) || defined(HAVE_GOOGLE_ANALYTICS)
+#ifdef HAVE_JSONGLIB
 SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 	SoupSession *session = soup_session_new_with_options(
-		SOUP_SESSION_USER_AGENT, user_agent,
-		SOUP_SESSION_TIMEOUT, 5u,
+		"user-agent", user_agent,
+		"timeout", 5u,
 		NULL);
 
-	g_object_set(session, "ssl-use-system-ca-file", TRUE, NULL);
-
+	/* libsoup 3 uses the system CA store by default. The Windows installer
+	 * and the macOS app bundle ship their own CA bundle instead. */
 	if (g_getenv("XMIMSIM_USE_SYSTEM_CA_FILE") == NULL) {
 #if defined(G_OS_WIN32) || defined(MAC_INTEGRATION)
 #if defined(G_OS_WIN32)
@@ -703,7 +699,7 @@ SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 			g_error_free(error);
 		}
 		else {
-			g_object_set(session, "tls-database", db, "ssl-use-system-ca-file", FALSE, NULL);
+			soup_session_set_tls_database(session, db);
 			g_object_unref(db);
 		}
 		g_free(ca_file);

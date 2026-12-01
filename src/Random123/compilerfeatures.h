@@ -198,7 +198,7 @@ added to each of the *features.h files, AND to examples/ut_features.cpp.
 */
 
 /* N.B.  most other compilers (icc, nvcc, open64, llvm) will also define __GNUC__, so order matters. */
-#if defined(__METAL_MACOS__)
+#if defined(__METAL_VERSION__) || defined(__METAL_MACOS__)
 #include "metalfeatures.h"
 #elif defined(__OPENCL_VERSION__) && __OPENCL_VERSION__ > 0
 /* #include "openclfeatures.h" */

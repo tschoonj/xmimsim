@@ -59,8 +59,5 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "xmi_registry_win.h"
 #endif
 
-#ifdef XMI_MSIM_HAVE_GOOGLE_ANALYTICS
-#include "xmi_google_analytics.h"
-#endif
 
 #endif

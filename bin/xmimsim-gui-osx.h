@@ -37,7 +37,9 @@ XmiMsimGuiOSXApplicationDelegate* xmi_msim_gui_osx_app_delegate_new(void);
 
 void xmi_msim_gui_osx_app_delegate_free(XmiMsimGuiOSXApplicationDelegate *delegate);
 
+#ifdef MAC_INTEGRATION
 void xmi_msim_gui_osx_bundle_init(void);
+#endif
 
 G_END_DECLS
 

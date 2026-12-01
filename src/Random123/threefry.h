@@ -32,7 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef _threefry_dot_h_
 #define _threefry_dot_h_
 
-#ifdef __METAL_MACOS__
+#if defined(__METAL_VERSION__) || defined(__METAL_MACOS__)
 #include "compilerfeatures.h"
 #include "array.h"
 #endif
