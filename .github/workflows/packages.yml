@@ -67,6 +67,7 @@ jobs:
           name: xmimsimdata
           path: xmimsimdata.h5
           retention-days: 7
+          if-no-files-found: error
 
   windows:
     name: Windows installer
@@ -192,6 +193,7 @@ jobs:
         with:
           name: XMI-MSIM-windows-installer
           path: ${{ runner.temp }}/installer/*.exe
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
         if: failure()
@@ -291,3 +293,4 @@ jobs:
         with:
           name: XMI-MSIM-macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/app/*.dmg
+          if-no-files-found: error
