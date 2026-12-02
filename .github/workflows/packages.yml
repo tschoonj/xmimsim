@@ -122,6 +122,22 @@ jobs:
       - name: Bundle
         run: windows/make-bundle.sh "$BUNDLE" "$HOME/deps" data/xmimsimdata.h5
 
+      - name: Run from the bundle
+        run: |
+          echo "DLLs in the bundle: $(ls "$BUNDLE"/bin/*.dll | wc -l)"
+          # with only Windows on the PATH, bash names a DLL that cannot be found
+          for exe in xmimsim-cli xmimsim-db xmimsim-gui; do
+            echo "--- $exe"
+            rc=0
+            timeout 60 env PATH="/c/Windows/System32:/c/Windows" "$BUNDLE/bin/$exe.exe" --help > /dev/null || rc=$?
+            # 124: still running after 60 s (a GUI window), so it did start
+            if [ $rc -ne 0 ] && [ $rc -ne 124 ]; then
+              echo "$exe failed with exit code $rc; its DLLs from outside Windows and the bundle:"
+              ntldd -R "$BUNDLE/bin/$exe.exe" | grep -ivF -e '\Windows\' -e "$(cygpath -w "$BUNDLE")" || true
+              exit 1
+            fi
+          done
+
       - name: Installer
         shell: pwsh
         run: |
@@ -149,7 +165,7 @@ jobs:
           # nothing from MSYS2 or the build on the PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           & "$dir\bin\xmimsim-cli.exe" --version
-          if ($LASTEXITCODE) { throw 'xmimsim-cli --version failed' }
+          if ($LASTEXITCODE) { throw ('xmimsim-cli --version failed with exit code 0x{0:X8}' -f $LASTEXITCODE) }
 
           # a short simulation: XML catalog, data file and DLLs via the registry
           Set-Location $env:RUNNER_TEMP
