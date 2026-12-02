@@ -107,9 +107,10 @@ cp "$DEPS"/bin/*.dll "$PREFIX/bin/"
 modules() {
 	find "$PREFIX" \( -name '*.exe' -o -name '*.dll' -o -name '*.pyd' \) -type f
 }
-# ntldd reads the import tables; prints "name => C:\path\name (0x...)"
+# ntldd reads the import tables and prints "name => C:\path\name (0x...)".
+# It only looks at its first argument: one call per module.
 imports() {
-	modules | xargs -d '\n' ntldd 2>/dev/null | awk '$2 == "=>" { print $1, $3 }'
+	modules | xargs -d '\n' -n 1 ntldd 2>/dev/null | awk '$2 == "=>" { print $1, $3 }'
 }
 MINGW_W=$(cygpath -m "$MINGW/bin" | tr 'A-Z' 'a-z')
 DEPS_W=$(cygpath -m "$DEPS/bin" | tr 'A-Z' 'a-z')
@@ -132,7 +133,10 @@ done
 rm -f "$PREFIX/bin/OpenCL.dll"
 
 say "check: every imported DLL is in the bundle or part of Windows"
-missing=$(modules | xargs -d '\n' ntldd 2>/dev/null | awk '$2 == "=>" { print $1 }' | sort -uf |
+names=$(imports | awk '{ print $1 }' | sort -uf)
+# guard against a check that saw nothing
+echo "$names" | grep -qix 'libxmimsim-0.dll' || { echo "ntldd output looks wrong"; exit 1; }
+missing=$(echo "$names" |
 	while read -r name; do
 		case ${name,,} in api-ms-*|ext-ms-*|opencl.dll) continue ;; esac
 		[ -e "$PREFIX/bin/$name" ] || [ -e "/c/Windows/System32/$name" ] || echo "$name"

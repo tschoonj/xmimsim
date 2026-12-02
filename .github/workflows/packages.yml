@@ -133,7 +133,8 @@ jobs:
             # 124: still running after 60 s (a GUI window), so it did start
             if [ $rc -ne 0 ] && [ $rc -ne 124 ]; then
               echo "$exe failed with exit code $rc; its DLLs from outside Windows and the bundle:"
-              ntldd -R "$BUNDLE/bin/$exe.exe" | grep -ivF -e '\Windows\' -e "$(cygpath -w "$BUNDLE")" || true
+              ntldd -R "$BUNDLE/bin/$exe.exe" | grep -i -e 'msys64' -e 'not found' |
+                grep -iv -e 'api-ms-' -e 'ext-ms-' | sort -u || true
               exit 1
             fi
           done
