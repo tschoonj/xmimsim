@@ -81,7 +81,15 @@ resources. Installed programs find `libxmimsim` through an rpath to `<libdir>`.
 
 ## After installing
 
-Generate the interaction database once (takes several minutes):
+XMI-MSIM needs precalculated interaction data for the elements of the sample
+and of the detector crystal. Unless a complete data file is installed, it
+computes the data for each element the first time a simulation needs it
+(10-20 seconds per element) and keeps it in a per-user file that grows as new
+elements come along: `xmimsimdata-<version>.h5` in the user cache directory
+(`~/.cache/xmimsim` on Linux,
+`%LOCALAPPDATA%\xmimsim` on Windows).
+
+To install a complete data file instead (about 1.5 GB, takes a while):
 
 ```sh
 $HOME/xmimsim/bin/xmimsim-db $HOME/xmimsim/share/xmimsim/xmimsimdata.h5

@@ -271,6 +271,10 @@ int main(int argc, char **argv) {
 	if (options->extra_verbose)
 		xmi_input_print(input, stdout);
 
+	//add the elements missing from a data file that grows on demand
+	if (xmi_db_ensure_elements(hdf5_file, input) == 0)
+		return 1;
+
 	//copy to the corresponding fortran variable
 	xmi_input_C2F(input,&inputFPtr);
 

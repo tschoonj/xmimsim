@@ -27,6 +27,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <glib/gstdio.h>
 #include <math.h>
 #include <hdf5.h>
+#include <gio/gio.h>
+#include <fcntl.h>
+#include <time.h>
+#include <xraylib.h>
 #include "xmi_detector.h"
 #include "xmi_solid_angle.h"
 #include "xmi_xml.h"
@@ -93,36 +97,30 @@ int xmi_get_hdf5_data_file(char **hdf5_filePtr) {
 		//no option detected
 		//first look at default file
 #ifdef G_OS_WIN32
-		if (xmi_registry_win_query(XMI_REGISTRY_WIN_DATA,&hdf5_file) == 0)
-			return 0;
-
-
-		if (g_access(hdf5_file, R_OK) != 0) {
-			g_fprintf(stderr, "HDF5 data file %s found in registry is not accessible\nTrying file in current directory instead\n", hdf5_file);
-			if (g_access("xmimsimdata.h5", R_OK) == 0) {
-				//look in current folder
-				hdf5_file = g_strdup("xmimsimdata.h5");
-				*hdf5_filePtr = hdf5_file;
-				return 1;
-			}
-		}
-		else {
+		if (xmi_registry_win_query(XMI_REGISTRY_WIN_DATA,&hdf5_file) != 0 &&
+			g_access(hdf5_file, R_OK) == 0) {
 			*hdf5_filePtr = hdf5_file;
 			return 1;
 		}
+		g_free(hdf5_file);
+		if (g_access("xmimsimdata.h5", R_OK) == 0)
+			//look in current folder
+			hdf5_file = g_strdup("xmimsimdata.h5");
+		else
+			//grows as elements are needed
+			hdf5_file = xmi_db_cache_file();
+		*hdf5_filePtr = hdf5_file;
+		return 1;
 #elif defined(MAC_INTEGRATION)
-		if (xmi_resources_mac_query(XMI_RESOURCES_MAC_DATA,&hdf5_file) == 0)
-			return 0;
-
-
-		if (g_access(hdf5_file, R_OK) != 0) {
-			fprintf(stderr,"App bundle does not contain the HDF5 data file\n");
-			return 0;
-		}
-		else {
+		if (xmi_resources_mac_query(XMI_RESOURCES_MAC_DATA,&hdf5_file) != 0 &&
+			g_access(hdf5_file, R_OK) == 0) {
 			*hdf5_filePtr = hdf5_file;
 			return 1;
 		}
+		g_free(hdf5_file);
+		//grows as elements are needed
+		*hdf5_filePtr = xmi_db_cache_file();
+		return 1;
 #else
 		//UNIX mode...
 		if (g_access(XMIMSIM_HDF5_DEFAULT, R_OK) == 0)
@@ -131,11 +129,9 @@ int xmi_get_hdf5_data_file(char **hdf5_filePtr) {
 			//look in current folder
 			hdf5_file = g_strdup("xmimsimdata.h5");
 		}
-		else {
-			//if not found abort...
-			g_fprintf(stderr,"Could not detect the HDF5 data file\nCheck the xmimsim installation or\nuse the --with-hdf5-data option to manually pick the file\n");
-			return 0;
-		}
+		else
+			//grows as elements are needed
+			hdf5_file = xmi_db_cache_file();
 		*hdf5_filePtr = hdf5_file;
 #endif
 	}
@@ -146,69 +142,31 @@ int xmi_get_hdf5_data_file(char **hdf5_filePtr) {
 
 }
 
-int xmi_db(char *filename, int *Zs, int nZ) {
-	const int nintervals_r = 2000, nintervals_e = 400, /* maxz = 94, */
-	nintervals_theta2=200, nintervals_e_ip = 20000;
+/* Compute the element specific data for Zs and write a group for each of
+ * them to an open data file. The precalculated XRF cross sections cover the
+ * pairs within Zs; xmi_db_write_pairs adds those with other elements. rs
+ * receives the random numbers grid (nintervals_r values). */
+static int xmi_db_write_elements(hid_t file_id, int *Zs, int nZ, double *rs) {
+	const int nintervals_r = 2000, nintervals_e = 400, nintervals_e_ip = 20000;
 	const int ncompton_profiles = 10001;
 
-	hid_t file_id;
 	hid_t dset_id;
 	hid_t dspace_id;
 	hid_t group_id, group_id2, group_id3, group_id4;
-	hid_t attribute_id;
-	hid_t root_group_id;
-	hid_t dataspace_id;
+	hid_t gcpl;
 
-	double version = g_ascii_strtod(VERSION, NULL);
 	//may have to invert dims
 	hsize_t dims[2] = {nintervals_r, nintervals_e};
-	hsize_t dims2[2] = {nintervals_r, nintervals_theta2};
 	hsize_t dims_corr[1] = {9};
 	hsize_t dims_ip[2];
 	hsize_t dims_cp[2];
 	hsize_t dims_xrf[1] = {-1*M5P5_LINE};
 	gchar *elements;
-	double *rayleigh_theta, *compton_theta, *energies, *rs, *fluor_yield_corr, *precalc_xrf_cs;
-	double *phi, *thetas;
+	double *rayleigh_theta, *compton_theta, *energies, *fluor_yield_corr, *precalc_xrf_cs;
 	struct interaction_prob* ip;
 	struct compton_profiles* cp;
 
 	int i,j,k,l,m;
-
-	/* Create a new file using default properties. */
-	hid_t gcpl = H5Pcreate (H5P_FILE_CREATE);
-	H5Pset_link_creation_order( gcpl, H5P_CRT_ORDER_TRACKED | H5P_CRT_ORDER_INDEXED );
-	file_id = H5Fcreate(filename, H5F_ACC_TRUNC, gcpl, H5P_DEFAULT);
-	H5Pclose (gcpl);
-
-	if (file_id < 0) {
-		fprintf(stderr,"Could not create HDF5 XMI-MSIM data file %s\n",filename);
-		return 0;
-	}
-	root_group_id = H5Gopen(file_id, "/", H5P_DEFAULT);
-
-	/* create version attribute */
-	dataspace_id = H5Screate(H5S_SCALAR);
-	attribute_id = H5Acreate(root_group_id, "version", H5T_NATIVE_DOUBLE, dataspace_id, H5P_DEFAULT, H5P_DEFAULT);
-	H5Awrite(attribute_id, H5T_NATIVE_DOUBLE, &version);
-
-	H5Aclose(attribute_id);
-	H5Sclose(dataspace_id);
-
-	//write kind attribute
-	dataspace_id = H5Screate(H5S_SCALAR);
-	hid_t atype = H5Tcopy(H5T_C_S1);
-	H5Tset_size(atype, strlen("XMI_HDF5_DATA")+1);
-	H5Tset_strpad(atype,H5T_STR_NULLTERM);
-	attribute_id = H5Acreate2(root_group_id, "kind", atype, dataspace_id, H5P_DEFAULT, H5P_DEFAULT);
-	H5Awrite(attribute_id, atype, "XMI_HDF5_DATA");
-
-	H5Tclose(atype);
-	H5Aclose(attribute_id);
-	H5Sclose(dataspace_id);
-
-
-	H5Gclose(root_group_id);
 
 	//rayleigh_theta
 	rayleigh_theta = g_malloc(sizeof(double)*nZ*nintervals_e*nintervals_r);
@@ -223,15 +181,6 @@ int xmi_db(char *filename, int *Zs, int nZ) {
 		return 0;
 	}
 	energies = g_malloc(sizeof(double)*nintervals_e);
-	if (energies == NULL) {
-		g_fprintf(stderr,"Could not allocate memory for energies. Aborting\n");
-		return 0;
-	}
-	rs = g_malloc(sizeof(double)*nintervals_r);
-	if (rs == NULL) {
-		g_fprintf(stderr,"Could not allocate memory for rs. Aborting\n");
-		return 0;
-	}
 	fluor_yield_corr = g_malloc(sizeof(double)*nZ*9);
 	if (fluor_yield_corr == NULL) {
 		g_fprintf(stderr,"Could not allocate memory for fluor_yield_corr. Aborting\n");
@@ -433,6 +382,68 @@ int xmi_db(char *filename, int *Zs, int nZ) {
 	g_free(compton_theta_slice);
 	g_free(fluor_yield_corr_slice);
 	g_free(precalc_xrf_cs_slice);
+	g_free(energies);
+
+	return 1;
+
+}
+
+int xmi_db(char *filename, int *Zs, int nZ) {
+	const int nintervals_r = 2000, nintervals_theta2=200;
+
+	hid_t file_id;
+	hid_t dset_id;
+	hid_t dspace_id;
+	hid_t group_id;
+	hid_t attribute_id;
+	hid_t root_group_id;
+	hid_t dataspace_id;
+
+	double version = g_ascii_strtod(VERSION, NULL);
+	hsize_t dims2[2] = {nintervals_r, nintervals_theta2};
+	double *rs, *phi, *thetas;
+
+	/* Create a new file using default properties. */
+	hid_t gcpl = H5Pcreate (H5P_FILE_CREATE);
+	H5Pset_link_creation_order( gcpl, H5P_CRT_ORDER_TRACKED | H5P_CRT_ORDER_INDEXED );
+	file_id = H5Fcreate(filename, H5F_ACC_TRUNC, gcpl, H5P_DEFAULT);
+	H5Pclose (gcpl);
+
+	if (file_id < 0) {
+		fprintf(stderr,"Could not create HDF5 XMI-MSIM data file %s\n",filename);
+		return 0;
+	}
+	root_group_id = H5Gopen(file_id, "/", H5P_DEFAULT);
+
+	/* create version attribute */
+	dataspace_id = H5Screate(H5S_SCALAR);
+	attribute_id = H5Acreate(root_group_id, "version", H5T_NATIVE_DOUBLE, dataspace_id, H5P_DEFAULT, H5P_DEFAULT);
+	H5Awrite(attribute_id, H5T_NATIVE_DOUBLE, &version);
+
+	H5Aclose(attribute_id);
+	H5Sclose(dataspace_id);
+
+	//write kind attribute
+	dataspace_id = H5Screate(H5S_SCALAR);
+	hid_t atype = H5Tcopy(H5T_C_S1);
+	H5Tset_size(atype, strlen("XMI_HDF5_DATA")+1);
+	H5Tset_strpad(atype,H5T_STR_NULLTERM);
+	attribute_id = H5Acreate2(root_group_id, "kind", atype, dataspace_id, H5P_DEFAULT, H5P_DEFAULT);
+	H5Awrite(attribute_id, atype, "XMI_HDF5_DATA");
+
+	H5Tclose(atype);
+	H5Aclose(attribute_id);
+	H5Sclose(dataspace_id);
+
+
+	H5Gclose(root_group_id);
+
+	rs = g_malloc(sizeof(double)*nintervals_r);
+	if (xmi_db_write_elements(file_id, Zs, nZ, rs) == 0) {
+		H5Fclose(file_id);
+		g_free(rs);
+		return 0;
+	}
 
 	//Z independent part
 	phi = (double *) g_malloc(sizeof(double)*nintervals_theta2*nintervals_r);
@@ -476,7 +487,6 @@ int xmi_db(char *filename, int *Zs, int nZ) {
 	H5Gclose(group_id);
 
 
-	g_free(energies);
 	g_free(rs);
 	g_free(phi);
 	g_free(thetas);
@@ -484,6 +494,268 @@ int xmi_db(char *filename, int *Zs, int nZ) {
 	H5Fclose(file_id);
 
 	return 1;
+}
+
+void xmi_db_xrf_cs_pairs(int *Zabs, int nabs, int *Zline, int nline, double *cs);
+
+/* Add the precalculated XRF cross sections of the shells of the elements in
+ * Zabs for the lines of the elements in Zline: the groups of Zabs must exist. */
+static int xmi_db_write_pairs(hid_t file_id, int *Zabs, int nabs, int *Zline, int nline) {
+	const int nlines = -1*M5P5_LINE;
+	hsize_t dims_xrf[1] = {nlines};
+	int i, j, k, l, m;
+
+	if (nabs == 0 || nline == 0)
+		return 1;
+
+	double *cs = g_malloc(sizeof(double)*nabs*4*(M5_SHELL+1)*nline*nlines);
+	double *slice = g_malloc(sizeof(double)*nlines);
+	xmi_db_xrf_cs_pairs(Zabs, nabs, Zline, nline, cs);
+
+	for (i = 0 ; i < nabs ; i++) {
+		for (j = XMI_CASCADE_NONE ; j <= XMI_CASCADE_FULL ; j++) {
+			for (k = 0 ; k <= M5_SHELL ; k++) {
+				gchar *path = g_strdup_printf("%2i/Precalculated XRF cross sections/%s/%s", Zabs[i], cascade_group_names[j], shell_names[k]);
+				hid_t group_id = H5Gopen(file_id, path, H5P_DEFAULT);
+				g_free(path);
+				if (group_id < 0) {
+					g_free(cs);
+					g_free(slice);
+					return 0;
+				}
+				for (l = 0 ; l < nline ; l++) {
+					gchar *name = g_strdup_printf("%2i", Zline[l]);
+					for (m = 0 ; m < nlines ; m++)
+						slice[m] = cs[i + nabs*j + nabs*4*k + nabs*4*(M5_SHELL+1)*l + nabs*4*(M5_SHELL+1)*nline*m];
+					hid_t dspace_id = H5Screate_simple(1, dims_xrf, dims_xrf);
+					hid_t dset_id = H5Dcreate(group_id, name, H5T_NATIVE_DOUBLE, dspace_id, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+					H5Dwrite(dset_id, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, slice);
+					H5Dclose(dset_id);
+					H5Sclose(dspace_id);
+					g_free(name);
+				}
+				H5Gclose(group_id);
+			}
+		}
+	}
+	g_free(cs);
+	g_free(slice);
+	return 1;
+}
+
+/* The elements in a data file: the root groups named after an atomic number */
+static GArray *xmi_db_list_elements(hid_t file_id) {
+	GArray *Zs = g_array_new(FALSE, FALSE, sizeof(int));
+	H5G_info_t info;
+
+	if (H5Gget_info(file_id, &info) < 0)
+		return Zs;
+	for (hsize_t i = 0 ; i < info.nlinks ; i++) {
+		char name[64];
+		if (H5Lget_name_by_idx(file_id, ".", H5_INDEX_NAME, H5_ITER_INC, i, name, sizeof(name), H5P_DEFAULT) < 0)
+			continue;
+		gchar *end = NULL;
+		gint64 Z = g_ascii_strtoll(g_strchug(name), &end, 10);
+		if (end != NULL && *end == '\0' && Z >= 1 && Z <= 94) {
+			int Zi = (int) Z;
+			g_array_append_val(Zs, Zi);
+		}
+	}
+	return Zs;
+}
+
+static gint int_cmp(gconstpointer a, gconstpointer b) {
+	return *(const int *) a - *(const int *) b;
+}
+
+/* sorted, without duplicates */
+static GArray *xmi_db_unique(const int *Zs, int nZ) {
+	GArray *rv = g_array_new(FALSE, FALSE, sizeof(int));
+	for (int i = 0 ; i < nZ ; i++) {
+		gboolean found = FALSE;
+		for (guint j = 0 ; j < rv->len ; j++)
+			if (g_array_index(rv, int, j) == Zs[i])
+				found = TRUE;
+		if (!found)
+			g_array_append_val(rv, Zs[i]);
+	}
+	g_array_sort(rv, int_cmp);
+	return rv;
+}
+
+static GArray *xmi_db_missing(const char *filename, const int *Zs, int nZ) {
+	GArray *wanted = xmi_db_unique(Zs, nZ);
+	if (!g_file_test(filename, G_FILE_TEST_EXISTS))
+		return wanted;
+
+	GArray *missing = g_array_new(FALSE, FALSE, sizeof(int));
+	hid_t file_id = H5Fopen(filename, H5F_ACC_RDONLY, H5P_DEFAULT);
+	if (file_id < 0) {
+		g_array_free(missing, TRUE);
+		return wanted;
+	}
+	GArray *present = xmi_db_list_elements(file_id);
+	H5Fclose(file_id);
+	for (guint i = 0 ; i < wanted->len ; i++) {
+		int Z = g_array_index(wanted, int, i);
+		gboolean found = FALSE;
+		for (guint j = 0 ; j < present->len ; j++)
+			if (g_array_index(present, int, j) == Z)
+				found = TRUE;
+		if (!found)
+			g_array_append_val(missing, Z);
+	}
+	g_array_free(present, TRUE);
+	g_array_free(wanted, TRUE);
+	return missing;
+}
+
+int xmi_db_add_elements(const char *filename, int *Zs, int nZ) {
+	if (!g_file_test(filename, G_FILE_TEST_EXISTS)) {
+		GArray *wanted = xmi_db_unique(Zs, nZ);
+		int rv = xmi_db((char *) filename, (int *) wanted->data, wanted->len);
+		g_array_free(wanted, TRUE);
+		return rv;
+	}
+
+	hid_t file_id = H5Fopen(filename, H5F_ACC_RDWR, H5P_DEFAULT);
+	if (file_id < 0) {
+		g_fprintf(stderr, "Could not open HDF5 XMI-MSIM data file %s for writing\n", filename);
+		return 0;
+	}
+	GArray *present = xmi_db_list_elements(file_id);
+	GArray *missing = g_array_new(FALSE, FALSE, sizeof(int));
+	GArray *wanted = xmi_db_unique(Zs, nZ);
+	for (guint i = 0 ; i < wanted->len ; i++) {
+		int Z = g_array_index(wanted, int, i);
+		gboolean found = FALSE;
+		for (guint j = 0 ; j < present->len ; j++)
+			if (g_array_index(present, int, j) == Z)
+				found = TRUE;
+		if (!found)
+			g_array_append_val(missing, Z);
+	}
+	g_array_free(wanted, TRUE);
+
+	int rv = 1;
+	if (missing->len > 0) {
+		double *rs = g_malloc(sizeof(double)*2000);
+		rv = xmi_db_write_elements(file_id, (int *) missing->data, missing->len, rs) &&
+		     xmi_db_write_pairs(file_id, (int *) missing->data, missing->len, (int *) present->data, present->len) &&
+		     xmi_db_write_pairs(file_id, (int *) present->data, present->len, (int *) missing->data, missing->len);
+		g_free(rs);
+	}
+	g_array_free(present, TRUE);
+	g_array_free(missing, TRUE);
+	if (H5Fclose(file_id) < 0)
+		rv = 0;
+	return rv;
+}
+
+gchar *xmi_db_cache_file(void) {
+	return g_build_filename(g_get_user_cache_dir(), "xmimsim", "xmimsimdata-" VERSION ".h5", NULL);
+}
+
+/* An exclusive lock between processes: a lock file created with O_EXCL. A
+ * lock older than an hour is left over from a crashed process. */
+static gboolean xmi_db_lock(const gchar *lock_file) {
+	for (int i = 0 ; i < 3600 ; i++) {
+		int fd = g_open(lock_file, O_CREAT | O_EXCL | O_WRONLY, 0644);
+		if (fd >= 0) {
+			close(fd);
+			return TRUE;
+		}
+		GStatBuf st;
+		if (g_stat(lock_file, &st) == 0 && time(NULL) - st.st_mtime > 3600)
+			g_unlink(lock_file);
+		g_usleep(G_USEC_PER_SEC);
+	}
+	return FALSE;
+}
+
+int xmi_db_ensure_elements(const char *hdf5_file, xmi_input *input) {
+	gchar *cache_file = xmi_db_cache_file();
+	gboolean is_cache = g_strcmp0(hdf5_file, cache_file) == 0;
+	g_free(cache_file);
+	if (!is_cache)
+		return 1;
+
+	GArray *Zs = g_array_new(FALSE, FALSE, sizeof(int));
+	for (int i = 0 ; i < input->composition->n_layers ; i++)
+		g_array_append_vals(Zs, input->composition->layers[i].Z, input->composition->layers[i].n_elements);
+	for (int i = 0 ; i < input->detector->n_crystal_layers ; i++)
+		g_array_append_vals(Zs, input->detector->crystal_layers[i].Z, input->detector->crystal_layers[i].n_elements);
+
+	GArray *missing = xmi_db_missing(hdf5_file, (int *) Zs->data, Zs->len);
+	if (missing->len == 0) {
+		g_array_free(missing, TRUE);
+		g_array_free(Zs, TRUE);
+		return 1;
+	}
+
+	gchar *dir = g_path_get_dirname(hdf5_file);
+	g_mkdir_with_parents(dir, 0755);
+	g_free(dir);
+
+	gchar *lock_file = g_strdup_printf("%s.lock", hdf5_file);
+	if (!xmi_db_lock(lock_file)) {
+		g_fprintf(stderr, "Could not lock %s\n", lock_file);
+		g_free(lock_file);
+		g_array_free(missing, TRUE);
+		g_array_free(Zs, TRUE);
+		return 0;
+	}
+
+	/* another process may have added them in the meantime */
+	g_array_free(missing, TRUE);
+	missing = xmi_db_missing(hdf5_file, (int *) Zs->data, Zs->len);
+
+	int rv = 1;
+	if (missing->len > 0) {
+		GString *msg = g_string_new("Computing the interaction data for");
+		for (guint i = 0 ; i < missing->len ; i++) {
+			char *symbol = AtomicNumberToSymbol(g_array_index(missing, int, i), NULL);
+			g_string_append_printf(msg, " %s", symbol);
+			xrlFree(symbol);
+		}
+		g_fprintf(stdout, "%s: this is done once for each element\n", msg->str);
+		fflush(stdout);
+		g_string_free(msg, TRUE);
+
+		/* work on a copy, then replace the file: processes that have it
+		 * open keep reading the old one */
+		gchar *tmp_file = g_strdup_printf("%s.%d.tmp", hdf5_file, (int) getpid());
+		if (g_file_test(hdf5_file, G_FILE_TEST_EXISTS)) {
+			GFile *src = g_file_new_for_path(hdf5_file);
+			GFile *dst = g_file_new_for_path(tmp_file);
+			if (!g_file_copy(src, dst, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, NULL))
+				rv = 0;
+			g_object_unref(src);
+			g_object_unref(dst);
+		}
+		if (rv)
+			rv = xmi_db_add_elements(tmp_file, (int *) Zs->data, Zs->len);
+		if (rv) {
+			/* on Windows the file cannot be replaced while it is open */
+			rv = 0;
+			for (int i = 0 ; i < 60 && !rv ; i++) {
+				if (g_rename(tmp_file, hdf5_file) == 0)
+					rv = 1;
+				else
+					g_usleep(G_USEC_PER_SEC);
+			}
+		}
+		if (!rv) {
+			g_fprintf(stderr, "Could not add the elements to %s\n", hdf5_file);
+			g_unlink(tmp_file);
+		}
+		g_free(tmp_file);
+	}
+	g_unlink(lock_file);
+	g_free(lock_file);
+	g_array_free(missing, TRUE);
+	g_array_free(Zs, TRUE);
+	return rv;
 }
 
 struct hdf5_vars *xmi_db_open(char *filename) {

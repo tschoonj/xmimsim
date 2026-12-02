@@ -41,6 +41,42 @@ int xmi_get_hdf5_data_file(char **hdf5_filePtr);
  */
 int xmi_db(char *filename, int *Zs, int nZ);
 
+/**
+ * xmi_db_add_elements:
+ * @filename: XMI-MSIM database file, created if it does not exist.
+ * @Zs: (array length=nZ): atomic numbers that the file must contain.
+ * @nZ: length of Zs
+ *
+ * Adds the data of the elements of @Zs that are not in the file yet, together
+ * with the cross terms between them and the elements already there. The
+ * result is the same as a file generated with xmi_db() for all elements.
+ *
+ * Returns 1 on success, 0 otherwise
+ */
+int xmi_db_add_elements(const char *filename, int *Zs, int nZ);
+
+/**
+ * xmi_db_cache_file:
+ *
+ * Returns: (transfer full): the per-user data file that grows as elements are
+ * needed: used when no complete data file is installed.
+ */
+gchar *xmi_db_cache_file(void);
+
+/**
+ * xmi_db_ensure_elements:
+ * @hdf5_file: the data file a simulation will use
+ * @input: the simulation input
+ *
+ * When @hdf5_file is the per-user cache file, adds the elements of the sample
+ * and of the detector crystal that it does not contain yet. Several processes
+ * may do this at the same time: the file is replaced atomically under a lock.
+ * Other data files are left alone.
+ *
+ * Returns 1 on success, 0 otherwise
+ */
+int xmi_db_ensure_elements(const char *hdf5_file, xmi_input *input);
+
 //Fortran function that reads in from the HDF5 data file what it needs... return 1 on success, 0 otherwise
 int xmi_init_from_hdf5(char *hdf5_file, xmi_inputFPtr inputFPtr, xmi_hdf5FPtr *hdf5FPtr, xmi_main_options *options);
 

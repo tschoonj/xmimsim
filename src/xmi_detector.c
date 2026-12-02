@@ -116,6 +116,9 @@ void xmi_escape_ratios_calculation(xmi_input *inputPtr, xmi_escape_ratios **esca
 	esc_ratio_inputPtr->general->n_photons_line = 100000;
 
 
+	if (xmi_db_ensure_elements(hdf5_file, esc_ratio_inputPtr) == 0)
+		exit(1);
+
 	//copy to fortran variable
 	xmi_input_C2F(esc_ratio_inputPtr,&inputFPtr);
 

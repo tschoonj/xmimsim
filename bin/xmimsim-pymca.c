@@ -301,6 +301,8 @@ int main(int argc, char **argv) {
 
 	if (use_single_run) {
 		//just simulate...
+		if (xmi_db_ensure_elements(hdf5_file, xi) == 0)
+			return 1;
 		//copy to the corresponding fortran variable
 		xmi_input_C2F(xi,&inputFPtr);
 		//initialization
@@ -443,6 +445,8 @@ int main(int argc, char **argv) {
 	xmi_print_layer(stdout,xi->composition->layers+xp->ilay_pymca,1);
 #endif
 
+	if (xmi_db_ensure_elements(hdf5_file, xi) == 0)
+		return 1;
 	//copy to the corresponding fortran variable
 	xmi_input_C2F(xi,&inputFPtr);
 	//initialization
