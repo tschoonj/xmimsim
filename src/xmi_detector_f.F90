@@ -21,18 +21,7 @@ MODULE xmimsim_detector
 USE, INTRINSIC :: ISO_C_BINDING
 USE :: xmimsim_aux
 USE :: omp_lib
-USE :: easyRNG, ONLY : &
-        xmi_rng_type => easy_rng_type, &
-        xmi_rng_mt19937 => easy_rng_mt19937, &
-        xmi_ran_discrete_t => easy_ran_discrete_t, &
-        xmi_rng_alloc => easy_rng_alloc, &
-        xmi_rng_set => easy_rng_set, &
-        xmi_rng_free => easy_rng_free, &
-        xmi_ran_exponential => easy_ran_exponential, &
-        xmi_ran_discrete => easy_ran_discrete, &
-        xmi_ran_discrete_free => easy_ran_discrete_free, &
-        xmi_ran_discrete_preproc => easy_ran_discrete_preproc, &
-        xmi_ran_poisson => easy_ran_poisson
+USE :: easyRNG
 
 REAL (C_DOUBLE), PARAMETER :: M_SQRTPI = 1.77245385090551602729816748334_C_DOUBLE
 
@@ -51,12 +40,12 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
         REAL (C_DOUBLE), DIMENSION(:), ALLOCATABLE :: new_channels
         INTEGER :: max_threads
 
-        TYPE (xmi_rng_type) :: rng_type
-        TYPE (xmi_rng) :: rng
+        TYPE (easy_rng_type) :: rng_type
+        TYPE (easy_rng) :: rng
         INTEGER (C_LONG), ALLOCATABLE, TARGET, DIMENSION(:) :: seeds
         INTEGER (c_size_t), DIMENSION(100) :: pulses
         INTEGER (C_LONG) :: npulses, npulses_all
-        TYPE (xmi_ran_discrete_t) :: preproc
+        TYPE (easy_ran_discrete_t) :: preproc
         REAL (C_DOUBLE) :: lambda, mu, energies_sum
         REAL (C_DOUBLE), DIMENSION(100) :: deltaT
         INTEGER (C_LONG) :: n_sum_counts
@@ -88,7 +77,7 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
 
         !prepare discrete distribution
         preproc = &
-        xmi_ran_discrete_preproc(channels)
+        easy_ran_discrete_preproc(channels)
 
         max_threads = 1
         ALLOCATE(seeds(max_threads))
@@ -107,7 +96,7 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
         ENDIF
 
 
-        rng_type = xmi_rng_mt19937
+        rng_type = easy_rng_mt19937
 
 
 !
@@ -116,8 +105,8 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
 !
 !
 
-        rng = xmi_rng_alloc(rng_type)
-        CALL xmi_rng_set(rng,seeds(1))
+        rng = easy_rng_alloc(rng_type)
+        CALL easy_rng_set(rng,seeds(1))
 
         !i=1,Nt_long/max_threads
 
@@ -137,10 +126,10 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
                 ENDIF
 
                 !+1 because channels start counting at 1 here (0 elsewhere)
-                pulses(npulses) = xmi_ran_discrete(rng, preproc)+1
+                pulses(npulses) = easy_ran_discrete(rng, preproc)+1
 
                 !check deltaT
-                deltaT(npulses) = xmi_ran_exponential(rng,mu)
+                deltaT(npulses) = easy_ran_exponential(rng,mu)
 
 #if DEBUG == 1
                 WRITE (6,'(A,I)') 'npulses: ',npulses
@@ -181,10 +170,10 @@ SUBROUTINE xmi_detector_sum_peaks(inputF, channels, options)
                 ENDIF
         ENDDO gardner
 
-        CALL xmi_rng_free(rng)
+        CALL easy_rng_free(rng)
 
 
-     CALL xmi_ran_discrete_free(preproc)
+     CALL easy_ran_discrete_free(preproc)
 
 #if DEBUG == 1
         WRITE (6,'(A,I)') 'Nt_long: ',Nt_long
@@ -843,14 +832,14 @@ SUBROUTINE xmi_detector_poisson(channels, options)
 
         REAL (C_DOUBLE), DIMENSION(:), INTENT(INOUT), POINTER :: channels
         TYPE (xmi_main_options), INTENT(IN) :: options
-        TYPE (xmi_rng_type) :: rng_type
-        TYPE (xmi_rng) :: rng
+        TYPE (easy_rng_type) :: rng_type
+        TYPE (easy_rng) :: rng
         INTEGER (C_LONG), TARGET :: seed
         INTEGER :: i
         REAL (C_DOUBLE), PARAMETER :: poisson_limit = 2.0_C_DOUBLE**32 -&
         1.0_C_DOUBLE
 
-        rng_type = xmi_rng_mt19937
+        rng_type = easy_rng_mt19937
 
         IF (options%use_default_seeds .EQ. 1_C_INT) THEN
                 seed = 1_C_LONG
@@ -861,8 +850,8 @@ SUBROUTINE xmi_detector_poisson(channels, options)
                 ENDIF
         ENDIF
 
-        rng = xmi_rng_alloc(rng_type)
-        CALL xmi_rng_set(rng,seed)
+        rng = easy_rng_alloc(rng_type)
+        CALL easy_rng_set(rng,seed)
 #if DEBUG == 1
         WRITE (6,'(A, I6)') 'lbound: ',lbound(channels,DIM=1)
         WRITE (6,'(A, I6)') 'ubound: ',ubound(channels,DIM=1)
@@ -875,11 +864,11 @@ SUBROUTINE xmi_detector_poisson(channels, options)
                 IF (channels(i) > poisson_limit) THEN
                         WRITE (error_unit, '(A)') 'Channel intensity too high for poisson distribution, ignoring...'
                 ELSEIF (channels(i) > 1.0) THEN
-                        channels(i) = REAL(xmi_ran_poisson(rng,channels(i)), C_DOUBLE)
+                        channels(i) = REAL(easy_ran_poisson(rng,channels(i)), C_DOUBLE)
                 ENDIF
         ENDDO
 
-        CALL xmi_rng_free(rng)
+        CALL easy_rng_free(rng)
 
 ENDSUBROUTINE xmi_detector_poisson
 

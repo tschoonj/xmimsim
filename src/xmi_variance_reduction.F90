@@ -38,7 +38,7 @@ SUBROUTINE xmi_variance_reduction(photon, inputF, hdf5F, rng)
         !this way we can still deal with the old dirv
         IMPLICIT NONE
         TYPE (xmi_photon), INTENT(INOUT) :: photon
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         TYPE (xmi_hdf5), INTENT(IN) :: hdf5F
         TYPE (xmi_input), INTENT(IN) :: inputF
 
@@ -88,8 +88,8 @@ SUBROUTINE xmi_variance_reduction(photon, inputF, hdf5F, rng)
 
 
         !select random coordinate on detector surface
-        radius = SQRT(xmi_rng_uniform(rng))*inputF%detector%detector_radius
-        theta = 2.0_C_DOUBLE * M_PI *xmi_rng_uniform(rng)
+        radius = SQRT(easy_rng_uniform(rng))*inputF%detector%detector_radius
+        theta = 2.0_C_DOUBLE * M_PI *easy_rng_uniform(rng)
 
         detector_point(1) = 0.0_C_DOUBLE
         detector_point(2) = COS(theta)*radius
@@ -727,14 +727,14 @@ ENDSUBROUTINE xmi_variance_reduction
 
 SUBROUTINE xmi_fluorescence_yield_check_varred_optim(photon, rng, shell, hdf5_Z)
         IMPLICIT NONE
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         INTEGER (C_INT), INTENT(IN) :: shell
         TYPE (xmi_photon), INTENT(INOUT) :: photon
         TYPE (xmi_hdf5_Z), POINTER :: hdf5_Z
         REAL (C_DOUBLE) :: r,fluor_yield_corr
 
 
-        r = xmi_rng_uniform(rng)
+        r = easy_rng_uniform(rng)
 #if DEBUG == 1
         WRITE (*,'(A,F12.4)') 'FluorYield random number: ',r
 #endif
@@ -755,7 +755,7 @@ SUBROUTINE xmi_compton_varred(photon, i, theta, phi, rng, inputF, hdf5F,&
         TYPE (xmi_photon), INTENT(INOUT) :: photon
         INTEGER (C_INT), INTENT(IN) :: i
         REAL (C_DOUBLE), INTENT(IN) :: theta, phi
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         TYPE (xmi_hdf5), INTENT(IN) :: hdf5F
         TYPE (xmi_input), INTENT(IN) :: inputF
         REAL (C_DOUBLE), DIMENSION(inputF%composition%n_layers), INTENT(IN) :: distances
@@ -838,7 +838,7 @@ SUBROUTINE xmi_compton_varred(photon, i, theta, phi, rng, inputF, hdf5F,&
 
 
                 !sample the energy of the scattered photon
-                r = xmi_rng_uniform(rng)
+                r = easy_rng_uniform(rng)
                 cdf = r*cdfs(shell)
 
                 IF (cdf .LT. 0.5_C_DOUBLE) THEN
@@ -952,7 +952,7 @@ SUBROUTINE xmi_compton_varred2(photon, i, theta, phi, rng, inputF, hdf5F,&
         TYPE (xmi_photon), INTENT(INOUT) :: photon
         INTEGER (C_INT), INTENT(IN) :: i
         REAL (C_DOUBLE), INTENT(IN) :: theta, phi
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         TYPE (xmi_hdf5), INTENT(IN) :: hdf5F
         TYPE (xmi_input), INTENT(IN) :: inputF
         REAL (C_DOUBLE), DIMENSION(inputF%composition%n_layers), INTENT(IN) :: distances
@@ -1012,7 +1012,7 @@ inputF, hdf5F, energy_new)
         IMPLICIT NONE
         TYPE (xmi_photon), INTENT(INOUT) :: photon
         REAL (C_DOUBLE), INTENT(IN) :: theta_i
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         TYPE (xmi_hdf5), INTENT(IN) :: hdf5F
         TYPE (xmi_input), INTENT(IN) :: inputF
         REAL (C_DOUBLE), INTENT(INOUT) :: energy_new
@@ -1047,7 +1047,7 @@ inputF, hdf5F, energy_new)
         i=0
 
         DO
-                r = xmi_rng_uniform(rng)
+                r = easy_rng_uniform(rng)
                 pos = INT(r/(hdf5_Z%compton_profiles%&
                         random_numbers(2)-&
                         hdf5_Z%compton_profiles%&
@@ -1074,7 +1074,7 @@ inputF, hdf5F, energy_new)
                 WRITE (*,'(A,F12.5)') 'theta_i: ',theta_i
 #endif
 
-                IF (xmi_rng_uniform(rng) .LT. 0.5_C_DOUBLE) pz = -pz
+                IF (easy_rng_uniform(rng) .LT. 0.5_C_DOUBLE) pz = -pz
 
                 dlamb = c0*sth2*sth2-c1*c_lamb0*sth2*pz
                 c_lamb = c_lamb0+dlamb
