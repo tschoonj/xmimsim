@@ -10,9 +10,11 @@ libxml2, libxslt, HDF5, [xraylib](https://github.com/tschoonj/xraylib) with its
 Fortran 2003 bindings (>= 4.0), and [easyRNG](https://github.com/tschoonj/easyRNG)
 (built with Fortran support).
 
-xraylib and easyRNG are rarely packaged; `.github/scripts/build-deps.sh <prefix>`
-builds both from git into `<prefix>` (add `--gui` for gtkmm-plplot 2.5 too), as
-the CI does. Then add `<prefix>/lib/pkgconfig` to `PKG_CONFIG_PATH`.
+xraylib, easyRNG and gtkmm-plplot are rarely packaged: when pkg-config does not
+find them, Meson downloads and builds the releases pinned in `subprojects/*.wrap`
+(xraylib 4.3.0, easyRNG 1.2, gtkmm-plplot 2.5) together with XMI-MSIM, and
+installs them alongside it. `meson setup --wrap-mode=nofallback` turns this
+off.
 
 Optional: gtkmm-plplot-2.0 and libpeas-2 (GUI), gobject-introspection
 (Python bindings), OpenCL, Metal (macOS), MPI, json-glib and libsoup-3.0 (update
@@ -23,7 +25,7 @@ checker; libsoup also lets the test suite download its data).
 ```sh
 meson setup build --prefix="$HOME/xmimsim"
 meson compile -C build
-meson test -C build            # downloads test data; some tests take minutes
+meson test -C build --suite xmimsim   # downloads test data; some tests take minutes
 meson install -C build
 ```
 
@@ -45,14 +47,12 @@ brew install meson ninja pkg-config gcc llvm hdf5 glib libxml2 libxslt
 BREW=$(brew --prefix)
 export FC=gfortran CC=$BREW/opt/llvm/bin/clang CXX=$BREW/opt/llvm/bin/clang++ OBJC=$BREW/opt/llvm/bin/clang
 export LDFLAGS="-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib"
-export PKG_CONFIG_PATH="/path/to/xraylib-and-easyRNG/lib/pkgconfig:$PKG_CONFIG_PATH"
 meson setup build --prefix="$HOME/xmimsim"
 ```
 
 Optional extras from Homebrew: `libsoup` (test data downloads), `json-glib` and
 `libsoup` (update checker), `gobject-introspection` and `pygobject3` (Python
-bindings), `gtk+3` and `libpeas` (GUI). The GUI also needs gtkmm-plplot-2.0,
-which is not in Homebrew core.
+bindings), `gtkmm3`, `plplot` and `libpeas` (GUI).
 
 ## Options
 

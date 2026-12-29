@@ -1,0 +1,7 @@
+[wrap-git]
+url = https://github.com/tschoonj/easyRNG.git
+revision = easyRNG-1.2
+depth = 1
+
+[provide]
+easyRNG = easyRNG_lib_dep

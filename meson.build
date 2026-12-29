@@ -75,8 +75,12 @@ endforeach
 # ---------------------------------------------------------------------------
 # Required dependencies
 # ---------------------------------------------------------------------------
-xraylib_dep = dependency('libxrl', version: '>= 3.99.0')
-xraylib_f03_dep = dependency('libxrlf03', version: '>= 3.99.0')
+# xraylib, easyRNG and gtkmm-plplot are built from subprojects/*.wrap
+# (pinned releases) when they are not installed
+xraylib_options = ['fortran-bindings=enabled', 'python-bindings=disabled',
+                   'python-numpy-bindings=disabled']
+xraylib_dep = dependency('libxrl', version: '>= 3.99.0', default_options: xraylib_options)
+xraylib_f03_dep = dependency('libxrlf03', version: '>= 3.99.0', default_options: xraylib_options)
 xml2_dep = dependency('libxml-2.0', version: '>= 2.9.1')
 xslt_dep = dependency('libxslt', version: '>= 1.1.26')
 glib_dep = dependency('glib-2.0', version: '>= 2.40.0')
@@ -111,8 +115,8 @@ else
 endif
 
 # Random number generator used by the Fortran code
-rng_dep = dependency('easyRNG', version: '>= 1.1')
-if rng_dep.get_variable(pkgconfig: 'with_fortran', default_value: 'no') != 'yes'
+rng_dep = dependency('easyRNG', version: '>= 1.1', default_options: ['with-fortran=true'])
+if rng_dep.type_name() == 'pkgconfig' and rng_dep.get_variable(pkgconfig: 'with_fortran', default_value: 'no') != 'yes'
   error('easyRNG was built without Fortran bindings')
 endif
 have += {'EASYRNG': true}

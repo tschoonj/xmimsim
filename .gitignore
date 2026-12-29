@@ -15,3 +15,5 @@ subprojects/packagecache/
 *~
 .tags*
 .DS_Store
+/subprojects/*/
+!/subprojects/*.wrap
