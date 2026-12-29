@@ -654,24 +654,6 @@ void xmi_object_unref(gpointer obj, gchar *strloc) {
 	g_object_unref(obj);
 }
 
-#ifdef G_OS_WIN32
-#include <windows.h>
-
-static HMODULE libxmimsim_dll = NULL;
-
-#ifdef DLL_EXPORT
-
-BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved);
-
-BOOL WINAPI
-DllMain (HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
-	if (fdwReason == DLL_PROCESS_ATTACH)
-		libxmimsim_dll = hinstDLL;
-	return TRUE;
-}
-#endif
-#endif
-
 #ifdef HAVE_JSONGLIB
 SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 	SoupSession *session = soup_session_new_with_options(
@@ -679,22 +661,15 @@ SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 		"timeout", 5u,
 		NULL);
 
-	/* libsoup 3 uses the system CA store by default. The Windows installer
-	 * and the macOS app bundle ship their own CA bundle instead. */
-	if (g_getenv("XMIMSIM_USE_SYSTEM_CA_FILE") == NULL) {
-#if defined(G_OS_WIN32) || defined(MAC_INTEGRATION)
-#if defined(G_OS_WIN32)
-		gchar *module_dir = g_win32_get_package_installation_directory_of_module(libxmimsim_dll);
-		gchar *ca_file = g_build_filename(module_dir, "GTK", "ssl", "certs", "ca-bundle.crt", NULL);
-		g_free(module_dir);
-#elif defined(MAC_INTEGRATION)
-		gchar *resource_path = xmi_application_get_resource_path();
-		gchar *ca_file = g_build_filename(resource_path, "etc", "openssl", "cert.pem", NULL);
-		g_free(resource_path);
-#endif
+	/* libsoup 3 uses the system's root certificates. In the macOS app
+	 * bundle, the TLS library does not know where macOS keeps them: take
+	 * them from the keychain. */
+#ifdef MAC_INTEGRATION
+	gchar *ca_file = xmi_resources_mac_get_system_ca_file();
+	if (ca_file != NULL) {
 		GError *error = NULL;
 		GTlsDatabase *db = g_tls_file_database_new(ca_file, &error);
-		if (error) {
+		if (db == NULL) {
 			g_warning("Could not create TLS database for %s -> %s", ca_file, error->message);
 			g_error_free(error);
 		}
@@ -703,8 +678,8 @@ SoupSession* xmi_soup_session_new(const gchar *user_agent) {
 			g_object_unref(db);
 		}
 		g_free(ca_file);
-#endif
 	}
+#endif
 
 	return session;
 }

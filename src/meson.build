@@ -58,7 +58,7 @@ libxmimsim_deps = [
   m_dep, dl_dep,
 ]
 if mac_integration
-  libxmimsim_deps += dependency('appleframeworks', modules: ['Foundation'])
+  libxmimsim_deps += dependency('appleframeworks', modules: ['Foundation', 'Security'])
 endif
 foreach d : gui_deps + (updater_enabled ? [json_glib_dep] : [])
   # xmi_aux.c reports the GTK, gtkmm-plplot and json-glib versions: headers only

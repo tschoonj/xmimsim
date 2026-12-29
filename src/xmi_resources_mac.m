@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "xmi_resources_mac.h"
 #include <Foundation/Foundation.h>
+#include <Security/Security.h>
 #include <glib.h>
 
 char* xmi_application_get_resource_path(void) {
@@ -115,4 +116,28 @@ const char* xmi_resources_mac_get_user_downloads_dir(void) {
 	G_UNLOCK(global);
 
 	return global_user_downloads_dir;
+}
+
+char* xmi_resources_mac_get_system_ca_file(void) {
+	CFArrayRef anchors = NULL;
+	CFDataRef pem = NULL;
+
+	if (SecTrustCopyAnchorCertificates(&anchors) != errSecSuccess || anchors == NULL)
+		return NULL;
+	OSStatus status = SecItemExport(anchors, kSecFormatPEMSequence, kSecItemPemArmour, NULL, &pem);
+	CFRelease(anchors);
+	if (status != errSecSuccess || pem == NULL)
+		return NULL;
+
+	gchar *dir = g_build_filename(g_get_user_cache_dir(), "xmimsim", NULL);
+	gchar *file = g_build_filename(dir, "system-ca.pem", NULL);
+	g_mkdir_with_parents(dir, 0755);
+	g_free(dir);
+	gboolean ok = g_file_set_contents(file, (const gchar *) CFDataGetBytePtr(pem), CFDataGetLength(pem), NULL);
+	CFRelease(pem);
+	if (!ok) {
+		g_free(file);
+		return NULL;
+	}
+	return file;
 }

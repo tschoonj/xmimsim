@@ -31,7 +31,6 @@ foreach name : ['xmso2csv', 'xmso2spe', 'xmsa2xmso', 'xmso2htm', 'xmso2xmsi']
 endforeach
 # keep the tests away from anything installed on the system
 test_env.set('XMI_CATALOG_PATH', meson.project_source_root() / 'xml' + '/')
-test_env.set('XMIMSIM_USE_SYSTEM_CA_FILE', '1')
 test_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'src')
 test_env.set('LD_LIBRARY_PATH', meson.project_build_root() / 'src')
 test_env.set('DYLD_LIBRARY_PATH', meson.project_build_root() / 'src')

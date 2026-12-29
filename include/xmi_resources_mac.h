@@ -58,6 +58,13 @@ const char* xmi_resources_mac_get_user_data_dir(void);
  */
 const char* xmi_resources_mac_get_user_downloads_dir(void);
 
+/*
+ * Writes the system's root certificates from the keychain to a PEM file in
+ * the user cache directory and returns its path, or NULL on failure. Free it
+ * with g_free.
+ */
+char* xmi_resources_mac_get_system_ca_file(void);
+
 #ifdef __cplusplus
 }
 #endif
