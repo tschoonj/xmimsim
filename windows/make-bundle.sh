@@ -6,7 +6,10 @@
 #
 # Run in an MSYS2 UCRT64 shell after `meson install`:
 #
-#   windows/make-bundle.sh <install prefix> <deps prefix> <xmimsimdata.h5>
+#   windows/make-bundle.sh <install prefix> <xmimsimdata.h5>
+#
+# The subprojects (xraylib, easyRNG, gtkmm-plplot) are part of the Meson
+# installation already.
 #
 # The resulting layout under the prefix is what windows/xmimsim.iss packs and
 # what the registry keys written by the installer point to:
@@ -20,8 +23,7 @@
 set -euo pipefail
 
 PREFIX=$(cd "$1" && pwd)
-DEPS=$(cd "$2" && pwd)
-DATA=$3
+DATA=$2
 MINGW=${MINGW_PREFIX:-/ucrt64}
 
 say() { echo "--- $*"; }
@@ -51,11 +53,10 @@ if [ $GUI = yes ]; then
 		[Settings]
 		gtk-font-name = Segoe UI 9
 	EOF
-	# TLS for the updater: GIO modules next to libgio, and the CA bundle
-	# where xmi_soup_session_new() looks for it
-	mkdir -p "$PREFIX/lib/gio/modules" "$PREFIX/GTK/ssl/certs"
+	# TLS for the updater: GIO's TLS modules, next to libgio; certificates
+	# come from the Windows certificate store
+	mkdir -p "$PREFIX/lib/gio/modules"
 	cp "$MINGW"/lib/gio/modules/*.dll "$PREFIX/lib/gio/modules/"
-	cp "$MINGW/etc/ssl/certs/ca-bundle.crt" "$PREFIX/GTK/ssl/certs/"
 	# g_spawn/GSubprocess (used to run simulations) need these helpers
 	cp "$MINGW"/bin/gspawn-win64-helper*.exe "$PREFIX/bin/"
 
@@ -102,7 +103,6 @@ fi
 # Collect every DLL that the executables and plug-in modules need from MSYS2
 # or the dependency prefix, repeating until nothing new turns up.
 say "DLLs"
-cp "$DEPS"/bin/*.dll "$PREFIX/bin/"
 
 modules() {
 	find "$PREFIX" \( -name '*.exe' -o -name '*.dll' -o -name '*.pyd' \) -type f
@@ -113,13 +113,12 @@ imports() {
 	modules | xargs -d '\n' -n 1 ntldd 2>/dev/null | awk '$2 == "=>" { print $1, $3 }'
 }
 MINGW_W=$(cygpath -m "$MINGW/bin" | tr 'A-Z' 'a-z')
-DEPS_W=$(cygpath -m "$DEPS/bin" | tr 'A-Z' 'a-z')
 while :; do
 	new=0
 	while read -r name path; do
 		path=$(cygpath -m "$path")
 		dir=$(echo "${path%/*}" | tr 'A-Z' 'a-z')
-		if [ "$dir" = "$MINGW_W" ] || [ "$dir" = "$DEPS_W" ]; then
+		if [ "$dir" = "$MINGW_W" ]; then
 			if [ ! -e "$PREFIX/bin/$name" ]; then
 				cp "$path" "$PREFIX/bin/"
 				new=1

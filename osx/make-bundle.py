@@ -2,7 +2,7 @@
 """Build a self-contained XMI-MSIM.app (and optionally a dmg) from a Meson
 installation configured with -Dmac-integration=true and Homebrew.
 
-    osx/make-bundle.py --prefix <install prefix> --deps <deps prefix> \
+    osx/make-bundle.py --prefix <install prefix> \
         --data <xmimsimdata.h5> --version <version> --output <dir> [--dmg]
 
 Layout (what src/xmi_resources_mac.m and bin/xmimsim-gui-osx.m expect):
@@ -81,7 +81,7 @@ class Bundler:
         self.lib = os.path.join(self.res, 'lib')
         # bundled file -> the file it was copied from
         self.origin = {}
-        self.search = [os.path.join(args.prefix, 'lib'), os.path.join(args.deps, 'lib'),
+        self.search = [os.path.join(args.prefix, 'lib'),
                        os.path.join(self.brew, 'lib'),
                        os.path.join(self.brew, 'opt', 'gcc', 'lib', 'gcc', 'current')]
 
@@ -237,9 +237,6 @@ class Bundler:
 
         self.copytree(os.path.join(brew, 'lib', 'gio', 'modules'),
                       os.path.join(self.lib, 'gio', 'modules'))
-        cert = os.path.join(res, 'etc', 'openssl', 'cert.pem')
-        os.makedirs(os.path.dirname(cert))
-        shutil.copy(os.path.join(brew, 'etc', 'ca-certificates', 'cert.pem'), cert)
 
         print('* PLplot')
         plplot = sorted(glob.glob(os.path.join(brew, 'share', 'plplot*')))
@@ -285,13 +282,12 @@ class Bundler:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--prefix', required=True)
-    p.add_argument('--deps', required=True)
     p.add_argument('--data', required=True)
     p.add_argument('--version', required=True)
     p.add_argument('--output', required=True)
     p.add_argument('--dmg', action='store_true')
     args = p.parse_args()
-    for k in ('prefix', 'deps', 'data', 'output'):
+    for k in ('prefix', 'data', 'output'):
         setattr(args, k, os.path.abspath(getattr(args, k)))
     b = Bundler(args)
     b.build()

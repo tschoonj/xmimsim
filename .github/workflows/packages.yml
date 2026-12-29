@@ -31,18 +31,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Cache key
-        id: key
-        run: |
-          sha=$(git ls-remote https://github.com/tschoonj/xraylib.git refs/heads/master | cut -c1-12)
-          echo "xraylib=$sha" >> "$GITHUB_OUTPUT"
-
       - name: Cached data file
         id: cache
         uses: actions/cache@v4
         with:
           path: xmimsimdata.h5
-          key: xmimsimdata-${{ steps.key.outputs.xraylib }}-${{ hashFiles('src/xmi_data.c', 'src/xmi_data_f.F90', 'bin/xmimsim-db.c') }}
+          key: xmimsimdata-${{ hashFiles('subprojects/xraylib.wrap', 'src/xmi_data.c', 'src/xmi_data_f.F90', 'bin/xmimsim-db.c') }}
 
       - name: Install packages
         if: steps.cache.outputs.cache-hit != 'true'
@@ -55,12 +49,10 @@ jobs:
       - name: Generate
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          .github/scripts/build-deps.sh "$RUNNER_TEMP/deps"
-          export PKG_CONFIG_PATH="$RUNNER_TEMP/deps/lib/pkgconfig"
           meson setup build --buildtype=release -Dgui=disabled -Dtests=false \
             -Dintrospection=disabled -Dopencl=disabled
           meson compile -C build xmimsim-db
-          LD_LIBRARY_PATH="$RUNNER_TEMP/deps/lib" ./build/bin/xmimsim-db xmimsimdata.h5
+          ./build/bin/xmimsim-db xmimsimdata.h5
 
       - uses: actions/upload-artifact@v6
         with:
@@ -90,15 +82,21 @@ jobs:
             hdf5:p libxml2:p libxslt:p glib2:p libsoup3:p glib-networking:p
             gobject-introspection:p python-gobject:p
             opencl-icd:p opencl-headers:p
-            gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p wxwidgets3.2-msw:p
-            adwaita-icon-theme:p hicolor-icon-theme:p ca-certificates:p ntldd:p
+            gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p
+            adwaita-icon-theme:p hicolor-icon-theme:p ntldd:p
 
-      - name: Build xraylib, easyRNG and gtkmm-plplot
-        run: .github/scripts/build-deps.sh "$HOME/deps" --gui
+      - name: wxWidgets import libraries
+        run: |
+          # PLplot's pkg-config file links its wxWidgets driver: install the
+          # wxWidgets development package of the version PLplot was built with
+          wx=$(pkg-config --libs plplot | sed -nE 's/.*-lwx_baseu-([0-9]+\.[0-9]+).*/\1/p')
+          echo "PLplot uses wxWidgets ${wx:-none}"
+          if [ -n "$wx" ]; then
+            pacman -S --noconfirm --needed "${MINGW_PACKAGE_PREFIX}-wxwidgets${wx}-msw"
+          fi
 
       - name: Configure
         run: |
-          export PKG_CONFIG_PATH="$HOME/deps/lib/pkgconfig"
           BUNDLE=$(cygpath -u "$RUNNER_TEMP")/XMI-MSIM
           meson setup build --prefix="$BUNDLE" --buildtype=release \
             -Dgui=enabled -Dupdater=enabled -Dtests=false
@@ -111,8 +109,8 @@ jobs:
 
       - name: Build
         run: |
-          export PATH="$HOME/deps/bin:$PATH"
-          meson compile -C build
+          # introspection runs a program linked to the subprojects' DLLs
+          meson devenv -C build meson compile
           meson install -C build --quiet
 
       - uses: actions/download-artifact@v7
@@ -121,7 +119,7 @@ jobs:
           path: data
 
       - name: Bundle
-        run: windows/make-bundle.sh "$BUNDLE" "$HOME/deps" data/xmimsimdata.h5
+        run: windows/make-bundle.sh "$BUNDLE" data/xmimsimdata.h5
 
       - name: Run from the bundle
         run: |
@@ -213,8 +211,6 @@ jobs:
         include:
           - runner: macos-latest
             arch: arm64
-    env:
-      DEPS: ${{ github.workspace }}/../deps
     steps:
       - uses: actions/checkout@v5
 
@@ -223,7 +219,7 @@ jobs:
           brew update
           brew install meson ninja pkg-config gcc llvm hdf5 glib libxml2 libxslt \
             libsoup glib-networking gobject-introspection pygobject3 \
-            gtkmm3 plplot libpeas json-glib adwaita-icon-theme ca-certificates
+            gtkmm3 plplot libpeas json-glib adwaita-icon-theme
 
       - name: Set up compilers
         run: |
@@ -233,12 +229,9 @@ jobs:
             echo "CC=$BREW/opt/llvm/bin/clang"
             echo "CXX=$BREW/opt/llvm/bin/clang++"
             echo "OBJC=$BREW/opt/llvm/bin/clang"
-            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib -Wl,-rpath,$DEPS/lib"
-            echo "PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
+            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib"
+            echo "PKG_CONFIG_PATH=$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
           } >> "$GITHUB_ENV"
-
-      - name: Build xraylib, easyRNG and gtkmm-plplot
-        run: .github/scripts/build-deps.sh "$DEPS" --gui
 
       - name: Build
         run: |
@@ -255,7 +248,7 @@ jobs:
 
       - name: Bundle
         run: |
-          python3 osx/make-bundle.py --prefix "$RUNNER_TEMP/inst" --deps "$DEPS" \
+          python3 osx/make-bundle.py --prefix "$RUNNER_TEMP/inst" \
             --data data/xmimsimdata.h5 --version "$VERSION" --output "$RUNNER_TEMP/app" --dmg
 
       - name: Run without Homebrew
@@ -265,10 +258,9 @@ jobs:
           # hide everything the bundle must not depend on
           BREW=$(brew --prefix)
           sudo mv "$BREW" "$BREW.off"
-          mv "$DEPS" "$DEPS.off"
           mv "$RUNNER_TEMP/inst" "$RUNNER_TEMP/inst.off"
           restore() {
-            sudo mv "$BREW.off" "$BREW"; mv "$DEPS.off" "$DEPS"; mv "$RUNNER_TEMP/inst.off" "$RUNNER_TEMP/inst"
+            sudo mv "$BREW.off" "$BREW"; mv "$RUNNER_TEMP/inst.off" "$RUNNER_TEMP/inst"
           }
           trap restore EXIT
 
