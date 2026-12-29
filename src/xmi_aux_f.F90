@@ -21,9 +21,7 @@ USE, INTRINSIC :: ISO_C_BINDING
 USE, INTRINSIC :: ISO_FORTRAN_ENV
 USE :: xraylib
 
-USE :: easyRNG, ONLY : &
-        xmi_rng => easy_rng, &
-        xmi_rng_uniform => easy_rng_uniform
+USE :: easyRNG
 USE :: omp_lib
 USE :: xmimsim_glib
 
@@ -1900,7 +1898,7 @@ ENDFUNCTION xmi_poly_solve_quadratic
 
 FUNCTION xmi_ran_trap(rng, workspace) RESULT(rv)
         IMPLICIT NONE
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         TYPE (xmi_ran_trap_workspace) :: workspace
         REAL (C_DOUBLE) :: rv
         REAL (C_DOUBLE) :: rv1, rv2
@@ -1909,7 +1907,7 @@ FUNCTION xmi_ran_trap(rng, workspace) RESULT(rv)
         a = workspace%m/2.0_C_DOUBLE
         b = workspace%y1-workspace%x1*workspace%m
         c = -workspace%x1*workspace%y1+workspace%m*workspace%x1**2/2.0_C_DOUBLE&
-            -workspace%denom*xmi_rng_uniform(rng)
+            -workspace%denom*easy_rng_uniform(rng)
 
         IF (xmi_poly_solve_quadratic(a, &
             b, &

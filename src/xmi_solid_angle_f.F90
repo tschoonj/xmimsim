@@ -22,12 +22,7 @@ USE :: xmimsim_glib
 USE :: omp_lib
 USE, INTRINSIC :: ISO_C_BINDING
 USE, INTRINSIC :: ISO_FORTRAN_ENV
-USE :: easyRNG, ONLY : &
-        xmi_rng_type => easy_rng_type, &
-        xmi_rng_mt19937 => easy_rng_mt19937, &
-        xmi_rng_alloc => easy_rng_alloc, &
-        xmi_rng_set => easy_rng_set, &
-        xmi_rng_free => easy_rng_free
+USE :: easyRNG
 
 INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 1024, grid_dims_theta_n = 1024
 !INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 500, grid_dims_theta_n = 500
@@ -317,8 +312,8 @@ RESULT(rv)
         INTEGER (C_LONG) :: i,j
         REAL (C_DOUBLE), POINTER, DIMENSION(:,:) :: solid_angles
         INTEGER :: max_threads, thread_num
-        TYPE (xmi_rng_type) :: rng_type
-        TYPE (xmi_rng) :: rng
+        TYPE (easy_rng_type) :: rng_type
+        TYPE (easy_rng) :: rng
         INTEGER (C_LONG), ALLOCATABLE, TARGET, DIMENSION(:) :: seeds
         INTEGER (C_INT) :: xmlstringlength
         INTEGER (C_INT) :: progress_percentage , grid_r_counter, percentage
@@ -355,7 +350,7 @@ RESULT(rv)
         !fetch some seeds
         IF (xmi_get_random_numbers(C_LOC(seeds), INT(max_threads,KIND=C_LONG)) == 0) RETURN
 
-        rng_type = xmi_rng_mt19937
+        rng_type = easy_rng_mt19937
         grid_r_counter = 0
         progress_percentage = 1
 
@@ -365,8 +360,8 @@ RESULT(rv)
 !$omp num_threads(max_threads)
         thread_num = omp_get_thread_num()
 
-        rng = xmi_rng_alloc(rng_type)
-        CALL xmi_rng_set(rng,seeds(thread_num+1))
+        rng = easy_rng_alloc(rng_type)
+        CALL easy_rng_set(rng,seeds(thread_num+1))
 
 !$omp do schedule(dynamic)
         DO i=1,grid_dims_r_n
@@ -396,7 +391,7 @@ RESULT(rv)
 
 
 !$omp end do
-        CALL xmi_rng_free(rng)
+        CALL easy_rng_free(rng)
 !$omp end parallel
 
 #if DEBUG == 1
@@ -434,7 +429,7 @@ RESULT(rv)
 
 
         TYPE (xmi_input), INTENT(IN) :: inputF
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         REAL (C_DOUBLE), INTENT(IN) :: r1, theta1
         REAL (C_DOUBLE) :: rv
 
@@ -619,7 +614,7 @@ RESULT(rv)
 
 
         DO i=1,hits_per_single
-            theta_rng = ACOS(1.0_C_DOUBLE-xmi_rng_uniform(rng)*(1.0_C_DOUBLE-cos_full_cone_apex))
+            theta_rng = ACOS(1.0_C_DOUBLE-easy_rng_uniform(rng)*(1.0_C_DOUBLE-cos_full_cone_apex))
             !theta_rng = ACOS(1.0_C_DOUBLE-0.5*(1.0_C_DOUBLE-cos_full_cone_apex))
 #if DEBUG == 1
             CALL ieee_get_flag(ieee_usual, flag_value)
@@ -629,8 +624,8 @@ RESULT(rv)
                 STOP
             ENDIF
 #endif
-            !theta_rng = xmi_rng_uniform(rng)*full_cone_apex
-            phi_rng = xmi_rng_uniform(rng)*2.0_C_DOUBLE*M_PI
+            !theta_rng = easy_rng_uniform(rng)*full_cone_apex
+            phi_rng = easy_rng_uniform(rng)*2.0_C_DOUBLE*M_PI
             !phi_rng = 0.5*2.0_C_DOUBLE*M_PI
 
 #if DEBUG == 1
@@ -714,7 +709,7 @@ RESULT(rv)
         TYPE (xmi_solid_angle), INTENT(IN) :: solid_angles
         TYPE (xmi_input), INTENT(IN) :: inputF
         REAL (C_DOUBLE), INTENT(OUT) :: detector_solid_angle
-        TYPE (xmi_rng), INTENT(IN) :: rng
+        TYPE (easy_rng), INTENT(IN) :: rng
         REAL (C_DOUBLE), DIMENSION(3), INTENT(IN) :: coords
         REAL (C_DOUBLE) :: r, theta
         REAL (C_DOUBLE), DIMENSION(3) :: dirv
