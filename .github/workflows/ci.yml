@@ -30,8 +30,6 @@ jobs:
           - gui: disabled
             options: -Dgui=disabled
             packages: ''
-    env:
-      DEPS: ${{ github.workspace }}/../deps
     steps:
       - uses: actions/checkout@v5
 
@@ -45,27 +43,23 @@ jobs:
             gobject-introspection libgirepository1.0-dev python3-gi \
             ${{ matrix.packages }}
 
-      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
-        run: .github/scripts/build-deps.sh "$DEPS" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
-
       - name: Test data
         run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
 
       - name: Configure
         run: |
-          export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig"
           meson setup build --prefix="$RUNNER_TEMP/inst" -Dcustom-detector-response=true ${{ matrix.options }}
 
       - name: Build
         run: meson compile -C build
 
       - name: Test
-        run: meson test -C build --print-errorlogs
+        run: meson test -C build --suite xmimsim --print-errorlogs
 
       - name: Install
         run: |
           meson install -C build --quiet
-          LD_LIBRARY_PATH="$DEPS/lib" "$RUNNER_TEMP/inst/bin/xmimsim" --version
+          "$RUNNER_TEMP/inst/bin/xmimsim" --version
 
       - name: Upload test log
         if: failure()
@@ -88,8 +82,6 @@ jobs:
           - gui: enabled
             options: -Dgui=enabled -Dupdater=enabled
             packages: gtkmm3 plplot libpeas json-glib
-    env:
-      DEPS: ${{ github.workspace }}/../deps
     steps:
       - uses: actions/checkout@v5
 
@@ -107,12 +99,9 @@ jobs:
             echo "CC=$BREW/opt/llvm/bin/clang"
             echo "CXX=$BREW/opt/llvm/bin/clang++"
             echo "OBJC=$BREW/opt/llvm/bin/clang"
-            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib -Wl,-rpath,$DEPS/lib"
-            echo "PKG_CONFIG_PATH=$DEPS/lib/pkgconfig:$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
+            echo "LDFLAGS=-L$BREW/opt/llvm/lib -Wl,-rpath,$BREW/opt/llvm/lib"
+            echo "PKG_CONFIG_PATH=$BREW/opt/libxml2/lib/pkgconfig:$BREW/opt/libxslt/lib/pkgconfig"
           } >> "$GITHUB_ENV"
-
-      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
-        run: .github/scripts/build-deps.sh "$DEPS" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
 
       - name: Test data
         run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
@@ -124,7 +113,7 @@ jobs:
         run: meson compile -C build
 
       - name: Test
-        run: meson test -C build --print-errorlogs
+        run: meson test -C build --suite xmimsim --print-errorlogs
 
       - name: Install
         run: |
@@ -172,32 +161,27 @@ jobs:
             opencl-icd:p opencl-headers:p
             ${{ matrix.packages }}
 
-      - name: Build xraylib, easyRNG${{ matrix.gui == 'enabled' && ' and gtkmm-plplot' || '' }}
-        run: .github/scripts/build-deps.sh "$HOME/deps" ${{ matrix.gui == 'enabled' && '--gui' || '' }}
-
       - name: Test data
         run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
 
       - name: Configure
         run: |
-          export PKG_CONFIG_PATH="$HOME/deps/lib/pkgconfig"
           meson setup build --prefix="$HOME/inst" -Dcustom-detector-response=true ${{ matrix.options }}
 
       - name: Build
         run: |
-          # introspection runs a program linked to the xraylib and easyRNG DLLs
-          export PATH="$HOME/deps/bin:$PATH"
-          meson compile -C build
+          # introspection runs a program linked to the xraylib and easyRNG
+          # DLLs: devenv puts the build's DLL directories on the PATH
+          meson devenv -C build meson compile
 
       - name: Test
         run: |
-          export PATH="$HOME/deps/bin:$PATH"
-          meson test -C build --print-errorlogs
+          meson devenv -C build meson test --suite xmimsim --print-errorlogs
 
       - name: Install
         run: |
           meson install -C build --quiet
-          PATH="$HOME/deps/bin:$HOME/inst/bin:$PATH" xmimsim-cli --version
+          PATH="$HOME/inst/bin:$PATH" xmimsim-cli --version
 
       - name: Upload test log
         if: failure()

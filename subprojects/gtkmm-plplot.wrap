@@ -1,0 +1,7 @@
+[wrap-git]
+url = https://github.com/tschoonj/gtkmm-plplot.git
+revision = gtkmm-plplot-2.5
+depth = 1
+
+[provide]
+gtkmm-plplot-2.0 = gtkmm_plplot_dep

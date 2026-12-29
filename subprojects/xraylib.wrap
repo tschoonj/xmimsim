@@ -1,0 +1,8 @@
+[wrap-git]
+url = https://github.com/tschoonj/xraylib.git
+revision = xraylib-4.3.0
+depth = 1
+
+[provide]
+libxrl = xraylib_lib_dep
+libxrlf03 = xraylib_fortran_lib_dep
