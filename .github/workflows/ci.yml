@@ -140,9 +140,7 @@ jobs:
             packages: ''
           - gui: enabled
             options: -Dgui=enabled -Dupdater=enabled
-            # PLplot's pkg-config file links its wxWidgets driver: the
-            # wxWidgets import libraries come with wxwidgets3.2-msw
-            packages: gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p wxwidgets3.2-msw:p
+            packages: gtkmm3:p plplot:p libpeas2:p json-glib:p boost:p
     defaults:
       run:
         shell: msys2 {0}
@@ -163,6 +161,17 @@ jobs:
 
       - name: Test data
         run: git clone --depth 1 https://github.com/tschoonj/xmimsim.wiki.git ../xmimsim.wiki
+
+      - name: wxWidgets import libraries
+        if: matrix.gui == 'enabled'
+        run: |
+          # PLplot's pkg-config file links its wxWidgets driver: install the
+          # wxWidgets development package of the version PLplot was built with
+          wx=$(pkg-config --libs plplot | sed -nE 's/.*-lwx_baseu-([0-9]+\.[0-9]+).*/\1/p')
+          echo "PLplot uses wxWidgets ${wx:-none}"
+          if [ -n "$wx" ]; then
+            pacman -S --noconfirm --needed "${MINGW_PACKAGE_PREFIX}-wxwidgets${wx}-msw"
+          fi
 
       - name: Configure
         run: |
