@@ -62,7 +62,7 @@ if mac_integration
 endif
 foreach d : gui_deps + (updater_enabled ? [json_glib_dep] : [])
   # xmi_aux.c reports the GTK, gtkmm-plplot and json-glib versions: headers only
-  libxmimsim_deps += d.partial_dependency(compile_args: true)
+  libxmimsim_deps += d.partial_dependency(compile_args: true, includes: true)
 endforeach
 if updater_enabled
   # xmi_soup_session_new(), used by the updater
