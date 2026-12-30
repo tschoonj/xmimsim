@@ -2372,9 +2372,9 @@ FUNCTION xmi_simulate_photon_fluorescence(photon, inputF, hdf5F, rng) RESULT(rv)
         CALL xmi_exit(1)
 #endif
         !
-        !update electric field
+        !fluorescence does not keep the polarization of the absorbed photon
         !
-        CALL xmi_update_photon_elecv(photon)
+        CALL xmi_unpolarize_photon(photon, rng)
 
         !update history
         photon%history(photon%n_interactions,1) = line
@@ -2409,7 +2409,7 @@ SUBROUTINE xmi_simulate_photon_cascade_auger(photon, shell, rng,inputF,hdf5F)
         INTEGER (C_INT) :: shell_new, line_new, auger,&
         auger_first, auger_last, shell_new1, shell_new2
         TYPE (easy_rng), INTENT(IN) :: rng
-        REAL (C_DOUBLE) :: energy,r,cosalfa,c_alfa,c_ae,c_be
+        REAL (C_DOUBLE) :: energy,r
         REAL (C_DOUBLE) :: sumz
 
         LOGICAL :: auger_found
@@ -4467,24 +4467,8 @@ SUBROUTINE xmi_simulate_photon_cascade_auger(photon, shell, rng,inputF,hdf5F)
                         photon%history(photon%n_interactions,1) = line_new
                         photon%history(photon%n_interactions,2) =&
                         photon%current_element
-                        r = 2.0_C_DOUBLE * M_PI *easy_rng_uniform(rng)
-                        photon%elecv(1) = COS(r)
-                        photon%elecv(2) = SIN(r)
-                        photon%elecv(3) = 0.0_C_DOUBLE
                         photon%last_interaction = PHOTOELECTRIC_INTERACTION
-                        cosalfa = DOT_PRODUCT(photon%elecv, photon%dirv)
-
-                        IF (ABS(cosalfa) .GT. 1.0) THEN
-                                WRITE (error_unit,'(A)') 'cosalfa exception detected'
-                                CALL xmi_exit(1)
-                        ENDIF
-
-                        c_alfa = ACOS(cosalfa)
-                        c_ae = 1.0/SIN(c_alfa)
-                        c_be = -c_ae*cosalfa
-
-                        photon%elecv = c_ae*photon%elecv +&
-                        c_be*photon%dirv
+                        CALL xmi_unpolarize_photon(photon, rng)
 
                         ! do not simulate it
                         !IF (xmi_simulate_photon(photon, inputF, hdf5F,rng) == 0) THEN
@@ -4547,25 +4531,9 @@ SUBROUTINE xmi_simulate_photon_cascade_auger(photon, shell, rng,inputF,hdf5F)
                         photon%offspring%history(photon%offspring%n_interactions,1) = line_new
                         photon%offspring%history(photon%offspring%n_interactions,2) =&
                         photon%offspring%current_element
-                        r = 2.0_C_DOUBLE * M_PI *easy_rng_uniform(rng)
-                        photon%offspring%elecv(1) = COS(r)
-                        photon%offspring%elecv(2) = SIN(r)
-                        photon%offspring%elecv(3) = 0.0_C_DOUBLE
                         photon%offspring%precalc_mu_cs => photon%precalc_mu_cs
                         photon%offspring%LineEnergies => photon%LineEnergies
-                        cosalfa = DOT_PRODUCT(photon%offspring%elecv, photon%offspring%dirv)
-
-                        IF (ABS(cosalfa) .GT. 1.0) THEN
-                                WRITE (error_unit,'(A)') 'cosalfa exception detected'
-                                CALL xmi_exit(1)
-                        ENDIF
-
-                        c_alfa = ACOS(cosalfa)
-                        c_ae = 1.0/SIN(c_alfa)
-                        c_be = -c_ae*cosalfa
-
-                        photon%offspring%elecv = c_ae*photon%offspring%elecv +&
-                        c_be*photon%offspring%dirv
+                        CALL xmi_unpolarize_photon(photon%offspring, rng)
 
                         NULLIFY(photon%offspring%offspring)
 
@@ -4591,7 +4559,7 @@ SUBROUTINE xmi_simulate_photon_cascade_radiative(photon, shell, line,rng,inputF,
         TYPE (xmi_input), INTENT(IN) :: inputF
         INTEGER (C_INT) :: shell_new, line_new
         TYPE (easy_rng), INTENT(IN) :: rng
-        REAL (C_DOUBLE) :: energy,r,cosalfa,c_alfa,c_ae,c_be
+        REAL (C_DOUBLE) :: energy
 
         !
         !
@@ -4733,10 +4701,6 @@ SUBROUTINE xmi_simulate_photon_cascade_radiative(photon, shell, line,rng,inputF,
         photon%offspring%history(photon%n_interactions,1) = line_new
         photon%offspring%history(photon%n_interactions,2) =&
         photon%current_element
-        r = 2.0_C_DOUBLE * M_PI *easy_rng_uniform(rng)
-        photon%offspring%elecv(1) = COS(r)
-        photon%offspring%elecv(2) = SIN(r)
-        photon%offspring%elecv(3) = 0.0_C_DOUBLE
         photon%offspring%last_interaction = PHOTOELECTRIC_INTERACTION
         photon%offspring%current_element = photon%current_element
         photon%offspring%current_element_index = photon%current_element_index
@@ -4747,20 +4711,7 @@ SUBROUTINE xmi_simulate_photon_cascade_radiative(photon, shell, line,rng,inputF,
         WRITE (6,'(A,I4)') 'line_new: ',line_new
 #endif
 
-
-        cosalfa = DOT_PRODUCT(photon%offspring%elecv, photon%offspring%dirv)
-
-        IF (ABS(cosalfa) .GT. 1.0) THEN
-                WRITE (error_unit,'(A)') 'cosalfa exception detected'
-                CALL xmi_exit(1)
-        ENDIF
-
-        c_alfa = ACOS(cosalfa)
-        c_ae = 1.0/SIN(c_alfa)
-        c_be = -c_ae*cosalfa
-
-        photon%offspring%elecv = c_ae*photon%offspring%elecv +&
-        c_be*photon%offspring%dirv
+        CALL xmi_unpolarize_photon(photon%offspring, rng)
 
         NULLIFY(photon%offspring%offspring)
 
@@ -5171,6 +5122,23 @@ SUBROUTINE xmi_update_photon_elecv(photon)
 
 ENDSUBROUTINE xmi_update_photon_elecv
 
+!Pick a random electric field, uniformly distributed in the plane perpendicular
+!to the propagation direction
+SUBROUTINE xmi_unpolarize_photon(photon, rng)
+        IMPLICIT NONE
+        TYPE (xmi_photon), INTENT(INOUT) :: photon
+        TYPE (easy_rng), INTENT(IN) :: rng
+
+        REAL (C_DOUBLE) :: r
+
+        r = 2.0_C_DOUBLE * M_PI *easy_rng_uniform(rng)
+
+        photon%elecv(1) = COS(r)*COS(photon%theta)*COS(photon%phi) - SIN(r)*SIN(photon%phi)
+        photon%elecv(2) = COS(r)*COS(photon%theta)*SIN(photon%phi) + SIN(r)*COS(photon%phi)
+        photon%elecv(3) = -COS(r)*SIN(photon%theta)
+
+ENDSUBROUTINE xmi_unpolarize_photon
+
 SUBROUTINE xmi_coster_kronig_check(rng, shell, element)
         IMPLICIT NONE
         TYPE (easy_rng), INTENT(IN) :: rng
@@ -5494,7 +5462,6 @@ BIND(C,NAME='xmi_escape_ratios_calculation_fortran')
         REAL (C_DOUBLE), POINTER, DIMENSION(:,:) :: &
         compton_escape_ratios
         INTEGER (C_INT), POINTER, DIMENSION(:) :: Z
-        REAL (C_DOUBLE) :: theta_elecv
         REAL (C_DOUBLE) :: photons_simulated, photons_no_interaction,&
         photons_rayleigh, photons_compton, photons_einstein,photons_interacted
         REAL (C_DOUBLE), ALLOCATABLE, DIMENSION(:) :: initial_mus
@@ -5502,7 +5469,6 @@ BIND(C,NAME='xmi_escape_ratios_calculation_fortran')
         INTEGER (C_INT) :: compton_index
         TYPE (xmi_energy_discrete) :: energy_disc
         TYPE (xmi_energy_continuous) :: energy_cont
-        REAL (C_DOUBLE) :: cosalfa, c_alfa, c_ae, c_be
         INTEGER (C_INT64_T) :: n_photons_sim,n_photons_tot
         INTEGER (C_INT) :: progress_percentage
 
@@ -5599,10 +5565,9 @@ BIND(C,NAME='xmi_escape_ratios_calculation_fortran')
 
 
 
-!$omp parallel default(shared) private(rng, thread_num,j,k,l,photon, theta_elecv,&
+!$omp parallel default(shared) private(rng, thread_num,j,k,l,photon,&
 !$omp initial_mus,photons_simulated, photons_no_interaction,&
 !$omp photons_rayleigh, photons_compton,energy_disc,&
-!$omp cosalfa, c_alfa, c_ae, c_be,&
 !$omp photons_einstein,photons_interacted,element,compton_index,line)&
 !$omp num_threads(input_options%omp_num_threads)
 
@@ -5658,23 +5623,7 @@ BIND(C,NAME='xmi_escape_ratios_calculation_fortran')
 
                         photon%weight = 1.0
                         photon%weight_escape = photon%weight
-                        theta_elecv = easy_rng_uniform(rng)*M_PI*2.0_C_DOUBLE
-                        photon%elecv(1) = COS(theta_elecv)
-                        photon%elecv(2) = SIN(theta_elecv)
-                        photon%elecv(3) = 0.0_C_DOUBLE
-
-                        cosalfa = DOT_PRODUCT(photon%elecv, photon%dirv)
-
-                        IF (ABS(cosalfa) .GT. 1.0) THEN
-                                WRITE (error_unit,'(A)') 'cosalfa exception detected'
-                                CALL xmi_exit(1)
-                        ENDIF
-
-                        c_alfa = ACOS(cosalfa)
-                        c_ae = 1.0/SIN(c_alfa)
-                        c_be = -c_ae*cosalfa
-
-                        photon%elecv = c_ae*photon%elecv + c_be*photon%dirv
+                        CALL xmi_unpolarize_photon(photon, rng)
                         CALL &
                         xmi_photon_shift_first_layer(photon,inputF%composition,inputF%geometry)
 
