@@ -163,31 +163,9 @@ int xmi_solid_angle_calculation_cl(xmi_inputFPtr inputFPtr, xmi_solid_angle **so
 }
 #endif
 
-XmiSolidAngleCalculation xmi_solid_angle_calculation_backends[] = {
-#ifdef HAVE_METAL
-	xmi_solid_angle_calculation_metal,
-#endif
-#if defined(HAVE_OPENCL_CL_H) || defined(HAVE_CL_CL_H)
-	xmi_solid_angle_calculation_cl,
-#endif
-	xmi_solid_angle_calculation_f
-};
-
 void xmi_solid_angle_calculation(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo) {
-
-	unsigned int i;
-
-	if (xmo->use_gpu) {
-		for (i = 0 ; i < G_N_ELEMENTS(xmi_solid_angle_calculation_backends) ; i++) {
-			XmiSolidAngleCalculation backend = xmi_solid_angle_calculation_backends[i];
-			int rv = backend(inputFPtr, solid_angle, g_strdup(input_string), xmo);
-			if (rv == 1)
-				break;
-		}
-	}
-	else {
-		xmi_solid_angle_calculation_f(inputFPtr, solid_angle, g_strdup(input_string), xmo);
-	}
+	// the grid is filled with an exact kernel on the CPU: the GPU plug-ins are not used here
+	xmi_solid_angle_calculation_f(inputFPtr, solid_angle, g_strdup(input_string), xmo);
 }
 
 int xmi_create_empty_solid_angle_hdf5_file(char *hdf5_file) {

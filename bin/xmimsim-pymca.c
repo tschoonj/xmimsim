@@ -70,7 +70,6 @@ static double calculate_detector_absorption(xmi_input *input, int Z, int line) {
 }
 
 int main(int argc, char **argv) {
-	char *xmimsim_hdf5_solid_angles = NULL;
 	xmi_input *xi = NULL;
 	xmi_pymca *xp = NULL ;
 	xmi_layer *matrix;
@@ -321,36 +320,9 @@ int main(int argc, char **argv) {
 
 		xmi_update_input_from_hdf5(inputFPtr, hdf5FPtr);
 
-		//determine filename first
-		if (xmi_get_solid_angle_file(&xmimsim_hdf5_solid_angles, 1) == 0)
-			return 1;
-
 		if (options->verbose)
-			g_fprintf(stdout,"Querying %s for solid angle grid\n",xmimsim_hdf5_solid_angles);
-
-
-		//check if solid angles are already precalculated
-		if (xmi_find_solid_angle_match(xmimsim_hdf5_solid_angles , xi, &solid_angle_def, options) == 0)
-			return 1;
-		if (solid_angle_def == NULL) {
-			if (options->verbose)
-				g_fprintf(stdout,"Precalculating solid angle grid\n");
-			//doesn't exist yet
-			//convert input to string
-			if (!xmi_input_write_to_xml_string(xi, &xmi_input_string, &error)) {
-				g_fprintf(stderr, "Could not write input to XML string: %s\n", error->message);
-				return 1;
-			}
-			xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, xmi_input_string, options);
-			g_free(xmi_input_string);
-			//update hdf5 file
-			if( xmi_update_solid_angle_hdf5_file(xmimsim_hdf5_solid_angles , solid_angle_def) == 0)
-				return 1;
-			else if (options->verbose)
-				g_fprintf(stdout,"%s was successfully updated with new solid angle grid\n",xmimsim_hdf5_solid_angles);
-		}
-		else if (options->verbose)
-			g_fprintf(stdout,"Solid angle grid already present in %s\n",xmimsim_hdf5_solid_angles);
+			g_fprintf(stdout,"Precalculating solid angle grid\n");
+		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
 		//launch simulation
 		if (options->verbose)
 			g_fprintf(stdout,"Simulating interactions\n");
@@ -463,36 +435,9 @@ int main(int argc, char **argv) {
 
 	xmi_update_input_from_hdf5(inputFPtr, hdf5FPtr);
 
-	//determine filename first
-	if (xmi_get_solid_angle_file(&xmimsim_hdf5_solid_angles, 1) == 0)
-		return 1;
-
 	if (options->verbose)
-		g_fprintf(stdout,"Querying %s for solid angle grid\n",xmimsim_hdf5_solid_angles);
-
-
-	//check if solid angles are already precalculated
-	if (xmi_find_solid_angle_match(xmimsim_hdf5_solid_angles , xi, &solid_angle_def, options) == 0)
-		return 1;
-	if (solid_angle_def == NULL) {
-		if (options->verbose)
-			g_fprintf(stdout,"Precalculating solid angle grid\n");
-		//doesn't exist yet
-		//convert input to string
-		if (!xmi_input_write_to_xml_string(xi, &xmi_input_string, &error)) {
-			g_fprintf(stderr, "Could not write input to XML string: %s\n", error->message);
-			return 1;
-		}
-		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, xmi_input_string, options);
-		g_free(xmi_input_string);
-		//update hdf5 file
-		if( xmi_update_solid_angle_hdf5_file(xmimsim_hdf5_solid_angles , solid_angle_def) == 0)
-			return 1;
-		else if (options->verbose)
-			g_fprintf(stdout,"%s was successfully updated with new solid angle grid\n",xmimsim_hdf5_solid_angles);
-	}
-	else if (options->verbose)
-		g_fprintf(stdout,"Solid angle grid already present in %s\n",xmimsim_hdf5_solid_angles);
+		g_fprintf(stdout,"Precalculating solid angle grid\n");
+	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
 
 	//everything is read in... start iteration
 	i = 0;

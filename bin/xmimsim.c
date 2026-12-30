@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
 	ADD_OPTION( "enable-variance-reduction", 0, 0, G_OPTION_ARG_NONE, &options->use_variance_reduction, "Enable variance reduction (default)", NULL );
 	ADD_OPTION( "disable-variance-reduction", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_variance_reduction, "Disable variance reduction", NULL );
 	ADD_OPTION("with-hdf5-data",0,G_OPTION_FLAG_HIDDEN,G_OPTION_ARG_FILENAME,&hdf5_file,"Select a HDF5 data file (advanced usage)",NULL);
-	ADD_OPTION("with-solid-angles-data",0,G_OPTION_FLAG_HIDDEN,G_OPTION_ARG_FILENAME,&xmimsim_hdf5_solid_angles,"Select a HDF5 solid angles file (advanced usage)",NULL);
+	ADD_OPTION("with-solid-angles-data",0,G_OPTION_FLAG_HIDDEN,G_OPTION_ARG_FILENAME,&xmimsim_hdf5_solid_angles,"Ignored: the solid angle grid is computed in memory",NULL);
 	ADD_OPTION("with-escape-ratios-data",0,G_OPTION_FLAG_HIDDEN,G_OPTION_ARG_FILENAME,&xmimsim_hdf5_escape_ratios,"Select a HDF5 escape ratios file (advanced usage)",NULL);
 	ADD_OPTION("spe-file-unconvoluted",0,0,G_OPTION_ARG_FILENAME,&spe_file_noconv,"Write detector unconvoluted spectra to file",NULL);
 	ADD_OPTION("spe-file",0,0,G_OPTION_ARG_FILENAME,&spe_file_conv,"Write detector convoluted spectra to file",NULL);
@@ -295,64 +295,21 @@ int main(int argc, char **argv) {
 
 
 
-	//check solid_angles
+	//solid angle grid: every MPI rank computes its own copy, only rank 0 reports
 #ifdef HAVE_OPENMPI
-	if (rank == 0) {
+	int verbose = options->verbose;
+	if (rank != 0)
+		options->verbose = 0;
 #endif
 	if (options->use_variance_reduction == 1) {
-		if (xmi_get_solid_angle_file(&xmimsim_hdf5_solid_angles, 1) == 0)
-			return 1;
-
-		//check if solid angles are already precalculated
 		if (options->verbose)
-			g_fprintf(stdout,"Querying %s for solid angle grid\n",xmimsim_hdf5_solid_angles);
-		if (xmi_find_solid_angle_match(xmimsim_hdf5_solid_angles, input, &solid_angle_def, options) == 0)
-			return 1;
-		if (solid_angle_def == NULL) {
-			if (options->verbose)
-				g_fprintf(stdout, "Precalculating solid angle grid\n");
-			//doesn't exist yet
-			//convert input to string
-			if (!xmi_input_write_to_xml_string(input, &xmi_input_string, &error)) {
-				g_fprintf(stderr, "Could not write input to XML string: %s\n", error->message);
-				return 1;
-			}
-			xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, xmi_input_string, options);
-			g_free(xmi_input_string);
-			//update hdf5 file
-			if( xmi_update_solid_angle_hdf5_file(xmimsim_hdf5_solid_angles, solid_angle_def) == 0)
-				return 1;
-			else if (options->verbose)
-				g_fprintf(stdout, "%s was successfully updated with new solid angle grid\n", xmimsim_hdf5_solid_angles);
-		}
-		else if (options->verbose)
-			g_fprintf(stdout,"Solid angle grid already present in %s\n", xmimsim_hdf5_solid_angles);
-
+			g_fprintf(stdout, "Precalculating solid angle grid\n");
+		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
 	}
 	else if (options->verbose)
 		g_fprintf(stdout,"Operating in brute-force mode: solid angle grid is redundant\n");
-
-
 #ifdef HAVE_OPENMPI
-	}
-#endif
-
-#ifdef HAVE_OPENMPI
-	MPI_Barrier(MPI_COMM_WORLD);
-	//read solid angles for the other nodes
-	if (options->use_variance_reduction == 1 && rank != 0) {
-		if (xmi_get_solid_angle_file(&xmimsim_hdf5_solid_angles, 1) == 0)
-			return 1;
-
-		if (xmi_find_solid_angle_match(xmimsim_hdf5_solid_angles, input, &solid_angle_def, options) == 0)
-			return 1;
-
-		if (solid_angle_def == NULL) {
-			g_fprintf(stdout,"Could not find solid angle in HDF5 file (but it should be there since it was created)\n");
-			return 1;
-		}
-	}
-	MPI_Barrier(MPI_COMM_WORLD);
+	options->verbose = verbose;
 #endif
 
 	if (options->verbose)

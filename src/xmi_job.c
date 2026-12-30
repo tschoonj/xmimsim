@@ -1080,17 +1080,8 @@ gboolean xmi_msim_job_start(XmiMsimJob *job, GError **error) {
 	g_free(temp);
 
 #ifdef G_OS_WIN32
-	//set solid angles and escape ratios files ourself!
-	char *xmimsim_hdf5_solid_angles = NULL;
+	//set escape ratios file ourself!
 	char *xmimsim_hdf5_escape_ratios = NULL;
-
-	if (xmi_get_solid_angle_file(&xmimsim_hdf5_solid_angles, 1) == 0) {
-		g_set_error_literal(error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_HDF5, "Could not determine solid angles HDF5 file");
-		G_UNLOCK(current_job);
-		return FALSE;
-	}
-	g_ptr_array_add(job->argv, g_strdup_printf("--with-solid-angles-data=%s", xmimsim_hdf5_solid_angles));
-	g_free(xmimsim_hdf5_solid_angles);
 
 	if (xmi_get_escape_ratios_file(&xmimsim_hdf5_escape_ratios, 1) == 0) {
 		g_set_error_literal(error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_HDF5, "Could not determine escape ratios HDF5 file");
