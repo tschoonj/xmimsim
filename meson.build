@@ -39,9 +39,6 @@ gui_sources_dir = libdir / 'xmimsim-gui' / 'sources'
 cdata_paths = {
   'XMI_CATALOG': prefix / pkgdatadir / 'xmimsim_cat.xml',
   'XMIMSIM_HDF5_DEFAULT': prefix / pkgdatadir / 'xmimsimdata.h5',
-  'XMI_OPENCL_LIB': prefix / plugindir,
-  'XMI_METAL_LIB': prefix / plugindir,
-  'XMI_METAL_KERNEL': prefix / pkgdatadir / 'xmi_kernels.metallib',
   'XMIMSIM_SOURCES_DEFAULT': prefix / gui_sources_dir,
   'XMIMSIM_TYPELIB_DEFAULT': prefix / libdir / 'girepository-1.0',
 }
@@ -67,8 +64,7 @@ endforeach
 
 # Every HAVE_X has an XMI_MSIM_HAVE_X twin in the installed xmi_config.h
 have = {}
-foreach name : ['EASYRNG', 'LIBSOUP', 'GUI', 'JSONGLIB',
-                'OPENMPI', 'METAL', 'OPENCL']
+foreach name : ['EASYRNG', 'LIBSOUP', 'GUI', 'JSONGLIB', 'OPENMPI']
   have += {name: false}
 endforeach
 
@@ -176,45 +172,6 @@ have += {'JSONGLIB': updater_enabled}
 mpi_dep = dependency('mpi', language: 'c', required: get_option('mpi'))
 have += {'OPENMPI': mpi_dep.found()}
 
-opencl_dep = dependency('OpenCL', required: get_option('opencl'))
-if opencl_dep.found()
-  if cc.has_header('OpenCL/cl.h', dependencies: opencl_dep)
-    cdata.set('HAVE_OPENCL_CL_H', 1)
-  elif cc.has_header('CL/cl.h', dependencies: opencl_dep)
-    cdata.set('HAVE_CL_CL_H', 1)
-  else
-    opencl_dep = dependency('', required: false)
-  endif
-endif
-have += {'OPENCL': opencl_dep.found()}
-
-metal_dep = dependency('', required: false)
-if os_darwin and not get_option('metal').disabled()
-  add_languages('objc', required: get_option('metal'), native: false)
-  metal_dep = dependency('appleframeworks', modules: ['Metal', 'Foundation'],
-                         required: get_option('metal'))
-  xcrun = find_program('xcrun', required: get_option('metal'))
-  # The Metal shader compiler comes with Xcode, not with the Command Line
-  # Tools (and from Xcode 26 on it is a separate download:
-  # xcodebuild -downloadComponent MetalToolchain)
-  metal_compiler_ok = false
-  if xcrun.found()
-    metal_compiler_ok = (
-      run_command(xcrun, '--sdk', 'macosx', '-f', 'metal', check: false).returncode() == 0 and
-      run_command(xcrun, '--sdk', 'macosx', '-f', 'metallib', check: false).returncode() == 0)
-  endif
-  if not metal_compiler_ok
-    if get_option('metal').enabled()
-      error('The Metal shader compiler was not found: install Xcode (and its Metal toolchain)')
-    endif
-    message('Metal shader compiler not found (it needs Xcode): building without the Metal plug-in')
-    metal_dep = dependency('', required: false)
-  endif
-elif get_option('metal').enabled()
-  error('Metal is only available on macOS')
-endif
-have += {'METAL': metal_dep.found()}
-
 foreach name, value : have
   if value
     cdata.set('HAVE_' + name, '')
@@ -301,8 +258,6 @@ summary({
   'GUI': gui_enabled,
   'updater': updater_enabled,
   'MPI': mpi_dep.found(),
-  'OpenCL': opencl_dep.found(),
-  'Metal': metal_dep.found(),
   'macOS app bundle integration': mac_integration,
   'custom detector response plug-ins': get_option('custom-detector-response'),
   'introspection': introspection_enabled,

@@ -12,10 +12,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # tests that need hardware (OpenCL/Metal GPU) skip instead of failing
-  CI: 1
-
 jobs:
   linux:
     name: Linux (GUI ${{ matrix.gui }})
@@ -40,7 +36,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gfortran meson ninja-build pkg-config \
             libglib2.0-dev libxml2-dev libxslt1-dev libhdf5-dev \
-            libsoup-3.0-dev ocl-icd-opencl-dev opencl-headers \
+            libsoup-3.0-dev \
             gobject-introspection libgirepository1.0-dev python3-gi \
             ${{ matrix.packages }}
 
@@ -157,7 +153,6 @@ jobs:
             gcc:p gcc-fortran:p libgomp:p meson:p ninja:p pkgconf:p cmake:p
             hdf5:p libxml2:p libxslt:p glib2:p libsoup3:p
             gobject-introspection:p python-gobject:p
-            opencl-icd:p opencl-headers:p
             ${{ matrix.packages }}
 
       - name: Test data

@@ -26,9 +26,6 @@ USE :: easyRNG
 
 INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 1024, grid_dims_theta_n = 1024
 !INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 500, grid_dims_theta_n = 500
-!only used by the OpenCL and Metal plug-ins
-INTEGER (C_LONG) :: hits_per_single = 5000
-BIND(C,NAME='hits_per_single') :: hits_per_single
 REAL (C_DOUBLE), PARAMETER :: M_PI = 3.14159265358979323846_C_DOUBLE
 
 !Gauss-Legendre rule used by xmi_solid_angle_arc, set up once per thread
@@ -51,20 +48,11 @@ ENDTYPE
 
 CONTAINS
 
-SUBROUTINE xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr, &
-collimator_presentPtr, detector_radiusPtr, collimator_radiusPtr, &
-collimator_heightPtr) BIND(C,NAME='xmi_solid_angle_inputs_f')
+SUBROUTINE xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr)
         IMPLICIT NONE
 
         TYPE (C_PTR), VALUE, INTENT(IN) :: inputFPtr
         TYPE (C_PTR), INTENT(INOUT) :: solid_anglePtr
-        TYPE (C_PTR), VALUE, INTENT(IN) :: collimator_presentPtr, &
-                detector_radiusPtr, collimator_radiusPtr, &
-                collimator_heightPtr
-        INTEGER (C_INT), POINTER :: collimator_present
-        REAL (C_FLOAT), POINTER :: detector_radius,&
-        collimator_radius, collimator_height
-
 
         TYPE (xmi_solid_angleC), POINTER :: solid_angle
         TYPE (xmi_solid_angleC) :: solid_angle_dummy
@@ -86,31 +74,6 @@ collimator_heightPtr) BIND(C,NAME='xmi_solid_angle_inputs_f')
 
 
         CALL C_F_POINTER(inputFPtr, inputF)
-
-        IF (C_ASSOCIATED(collimator_presentPtr)) THEN
-                CALL C_F_POINTER(collimator_presentPtr, collimator_present)
-
-                IF (inputF%detector%collimator_present .EQV. .TRUE.) THEN
-                        collimator_present = 1_C_INT
-                ELSE
-                        collimator_present = 0_C_INT
-                ENDIF
-        ENDIF
-
-        IF (C_ASSOCIATED(detector_radiusPtr)) THEN
-                CALL C_F_POINTER(detector_radiusPtr, detector_radius)
-                detector_radius = REAL(inputF%detector%detector_radius, C_FLOAT)
-        ENDIF
-
-        IF (C_ASSOCIATED(collimator_radiusPtr)) THEN
-                CALL C_F_POINTER(collimator_radiusPtr, collimator_radius)
-                collimator_radius = REAL(inputF%detector%collimator_radius, C_FLOAT)
-        ENDIF
-
-        IF (C_ASSOCIATED(collimator_heightPtr)) THEN
-                CALL C_F_POINTER(collimator_heightPtr, collimator_height)
-                collimator_height = REAL(inputF%geometry%collimator_height, C_FLOAT)
-        ENDIF
 
         !first step: determine grid dimensions
         !calculate distance from detector center to S1 and
@@ -319,8 +282,7 @@ RESULT(rv)
         CALL C_F_POINTER(inputFPtr, inputF)
 
         ! first step: get a solid angle struct
-        CALL xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr, C_NULL_PTR, &
-                C_NULL_PTR, C_NULL_PTR, C_NULL_PTR)
+        CALL xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr)
 
         CALL C_F_POINTER(solid_anglePtr, solid_angle)
         CALL C_F_POINTER(solid_angle%grid_dims_r_vals, &

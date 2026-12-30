@@ -46,7 +46,7 @@ enum {
 	XMIMSIM_GUI_PREFS_ESCAPE_PEAKS,
 	//gboolean
 	XMIMSIM_GUI_PREFS_ADVANCED_COMPTON,
-	//gboolean
+	//unused: kept so that the values of the kinds below do not change
 	XMIMSIM_GUI_PREFS_GPU,
 	//gboolean
 	XMIMSIM_GUI_PREFS_NOTIFICATIONS,

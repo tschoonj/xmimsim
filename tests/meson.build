@@ -74,17 +74,6 @@ tests = {
 if gui_enabled
   tests += {'test-gui-utils-get-solid-angle-from-slits': {'dependencies': [libxmimsim_gui_dep]}}
 endif
-if opencl_dep.found()
-  tests += {'test-xmimsim-cl': {'depends': [xmimsim_cl], 'c_args': [
-    '-DXMIMSIM_CL_LIB="@0@"'.format(meson.project_build_root() / 'src'),
-  ]}}
-endif
-if metal_dep.found()
-  tests += {'test-xmimsim-metal': {'depends': [xmimsim_metal], 'c_args': [
-    '-DXMIMSIM_METAL_LIB="@0@"'.format(meson.project_build_root() / 'src'),
-    '-DXMIMSIM_METAL_KERNEL="@0@"'.format(meson.project_build_root() / 'src' / 'xmi_kernels.metallib'),
-  ]}}
-endif
 if get_option('custom-detector-response')
   tests += {'test-custom-detector-response': {
     'depends': [xmimsim_exe, detector_response1, detector_response2],

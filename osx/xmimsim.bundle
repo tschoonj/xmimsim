@@ -32,9 +32,6 @@
 <data dest="${bundle}/Contents/Resources">${prefix:source}/xml/xmimsim-1.0.dtd</data>
 <data dest="${bundle}/Contents/Resources">${prefix:source}/icons/Logo_xmi_msim.png</data>
 <data dest="${bundle}/Contents/Resources">${prefix:source}/icons/Logo_xmi_msim.bmp</data>
-<binary dest="${bundle}/Contents/Resources">${prefix:default}/lib/xmimsim/xmimsim-cl.so</binary>
-<binary dest="${bundle}/Contents/Resources">${prefix:default}/lib/xmimsim/xmimsim-metal.so</binary>
-<data dest="${bundle}/Contents/Resources">${prefix:default}/share/xmimsim/xmi_kernels.metallib</data>
 <data dest="${bundle}/Contents/Resources/include/xmimsim">${prefix:default}/include/xmimsim</data>
 <data dest="${bundle}/Contents/Resources/include/xmimsim-gui">${prefix:default}/include/xmimsim-gui</data>
 

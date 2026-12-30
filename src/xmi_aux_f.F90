@@ -331,6 +331,7 @@ TYPE, BIND(C) :: xmi_main_options
         INTEGER (C_INT) :: escape_ratios_mode = 0_C_INT
         INTEGER (C_INT) :: verbose = 0_C_INT
         INTEGER (C_INT) :: use_poisson = 0_C_INT
+        !ignored
         INTEGER (C_INT) :: use_gpu = 1_C_INT
         INTEGER (C_INT) :: omp_num_threads
         INTEGER (C_INT) :: extra_verbose = 0_C_INT

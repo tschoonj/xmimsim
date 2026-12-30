@@ -17,8 +17,8 @@ installs them alongside it. `meson setup --wrap-mode=nofallback` turns this
 off.
 
 Optional: gtkmm-plplot-2.0 and libpeas-2 (GUI), gobject-introspection
-(Python bindings), OpenCL, Metal (macOS), MPI, json-glib and libsoup-3.0 (update
-checker; libsoup also lets the test suite download its data).
+(Python bindings), MPI, json-glib and libsoup-3.0 (update checker; libsoup
+also lets the test suite download its data).
 
 ## Build, test, install
 
@@ -60,8 +60,6 @@ bindings), `gtkmm3`, `plplot` and `libpeas` (GUI).
 |---|---|---|
 | `gui` | auto | GTK3 interface (gtkmm-plplot-2.0, libpeas-2) |
 | `introspection` | auto | GObject introspection data (Python bindings) |
-| `opencl` | auto | OpenCL solid angle plug-in |
-| `metal` | auto | Metal solid angle plug-in (macOS) |
 | `mpi` | disabled | MPI support in `xmimsim` |
 | `custom-detector-response` | false | example detector response plug-ins |
 | `updater` | disabled | GUI update checker (json-glib, libsoup-3.0) |
@@ -74,8 +72,8 @@ Set them with `-Dname=value` at setup, or later with `meson configure build -Dna
 
 The install locations are compiled in, as with the former autotools build:
 the interaction database, the XML catalog and DTD in `<prefix>/share/xmimsim`,
-the GPU plug-ins in `<libdir>/xmimsim`, the GUI's X-ray source plug-ins in
-`<libdir>/xmimsim-gui/sources`. On Windows they are read from the registry
+the example detector response plug-ins in `<libdir>/xmimsim`, the GUI's X-ray
+source plug-ins in `<libdir>/xmimsim-gui/sources`. On Windows they are read from the registry
 written by the installer; with `-Dmac-integration=true` from the app bundle's
 resources. Installed programs find `libxmimsim` through an rpath to `<libdir>`.
 
