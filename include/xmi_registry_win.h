@@ -28,8 +28,8 @@ extern "C" {
 enum xmi_registry_win {
 	XMI_REGISTRY_WIN_DATA,
 	XMI_REGISTRY_WIN_SHARE,
-	XMI_REGISTRY_WIN_OPENCL_LIB,
-	XMI_REGISTRY_WIN_SOURCES,
+	// 2 was the OpenCL plug-in directory
+	XMI_REGISTRY_WIN_SOURCES = 3,
 };
 
 /*

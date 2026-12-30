@@ -2,7 +2,6 @@ src_inc = include_directories('.')
 
 xmi_resources = gnome.compile_resources('xmi_resources', 'xmi.gresource.xml',
   c_name: 'xmi',
-  export: true,  # xmi_get_resource() is also used by the GPU plug-ins
   source_dir: meson.current_source_dir(),
 )
 
@@ -40,7 +39,6 @@ endif
 
 libxmimsim_c_args = strict_cflags + windows_dll_c_args + [
   '-DG_LOG_DOMAIN="XmiMsim"',
-  '-DRANGE_DIVIDER=8',
 ]
 libxmimsim_link_args = []
 if os_windows
@@ -102,57 +100,9 @@ xmimsim_fortran_modules = [
 meson.add_install_script(find_program('install-fortran-modules.py'),
   libxmimsim.full_path(), includedir / 'xmimsim', xmimsim_fortran_modules)
 
-# ---------------------------------------------------------------------------
-# GPU solid angle plug-ins, loaded at runtime through GModule.
-# G_MODULE_SUFFIX is "so" on every Unix, macOS included.
-# ---------------------------------------------------------------------------
+# Plug-ins loaded at runtime through GModule (the custom detector response
+# examples). G_MODULE_SUFFIX is "so" on every Unix, macOS included.
 module_suffix = os_windows ? 'dll' : 'so'
-
-if opencl_dep.found()
-  xmimsim_cl = shared_module('xmimsim-cl',
-    # xmi_resources[1] is the generated header: listing it makes ninja
-    # generate it before compiling the plug-in
-    'xmi_solid_angle_cl.c', xmi_resources[1],
-    name_prefix: '',
-    name_suffix: module_suffix,
-    include_directories: [top_inc, inc],
-    c_args: strict_cflags + ['-DG_LOG_DOMAIN="XmiMsim"', '-DRANGE_DIVIDER=8'],
-    dependencies: [opencl_dep, glib_dep, gmodule_dep, gio_dep, xraylib_dep, xml2_dep],
-    link_with: libxmimsim,
-    install_rpath: plugin_rpath,
-    install: true,
-    install_dir: plugindir,
-  )
-endif
-
-if metal_dep.found()
-  xmimsim_metal = shared_module('xmimsim-metal',
-    'xmi_solid_angle_metal.m', xmi_resources[1],
-    name_prefix: '',
-    name_suffix: module_suffix,
-    include_directories: [top_inc, inc],
-    objc_args: ['-DG_LOG_DOMAIN="XmiMsim"', '-DRANGE_DIVIDER=8'],
-    dependencies: [metal_dep, glib_dep, gmodule_dep, gio_dep, xraylib_dep, xml2_dep],
-    link_with: libxmimsim,
-    install_rpath: plugin_rpath,
-    install: true,
-    install_dir: plugindir,
-  )
-  metal_air = custom_target('xmi_kernels.air',
-    input: 'xmi_kernels.metal',
-    output: 'xmi_kernels.air',
-    command: [xcrun, '--sdk', 'macosx', 'metal', '-DRANGE_DIVIDER=8',
-              '-I' + meson.current_source_dir(), '-c', '@INPUT@', '-o', '@OUTPUT@'],
-  )
-  custom_target('xmi_kernels.metallib',
-    input: metal_air,
-    output: 'xmi_kernels.metallib',
-    command: [xcrun, '--sdk', 'macosx', 'metallib', '@INPUT@', '-o', '@OUTPUT@'],
-    install: true,
-    install_dir: pkgdatadir,
-    build_by_default: true,
-  )
-endif
 
 # ---------------------------------------------------------------------------
 # GObject introspection

@@ -24,13 +24,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <math.h>
 #include <string.h>
 #include <glib/gstdio.h>
-#include <gmodule.h>
-
-
-#ifdef G_OS_WIN32
-  #include "xmi_registry_win.h"
-  #include "windows.h"
-#endif
 
 #include <hdf5.h>
 #include "xmi_aux.h"
@@ -48,123 +41,7 @@ typedef struct {
 
 static herr_t xmi_read_single_solid_angle(hid_t g_id, const char *name, const H5L_info_t *info, void *op_data);
 
-typedef int (*XmiSolidAngleCalculation) (xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *options);
-
-#ifdef HAVE_METAL 
-int xmi_solid_angle_calculation_metal(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo) {
-	XmiSolidAngleCalculation _xmi_solid_angle_calculation_metal;
-	GModule *module;
-	gchar *module_path;
-	gchar *metal_lib;
-
-	//try to open the module
-	if (!g_module_supported()) {
-		fprintf(stderr, "No module support on this platform\n");
-		return 0;
-	}
-
-	const gchar *metal_lib_env = g_getenv("XMIMSIM_METAL_LIB");
-	if (metal_lib_env != NULL) {
-		metal_lib = g_strdup(metal_lib_env);
-	}
-	else {
-#if defined(MAC_INTEGRATION)
-		if (xmi_resources_mac_query(XMI_RESOURCES_MAC_METAL_LIB, &metal_lib) == 0)
-			return 0;
-#else
-		metal_lib = g_strdup(XMI_METAL_LIB);
-#endif
-	}
-	module_path = g_strdup_printf("%s" G_DIR_SEPARATOR_S "%s.%s", metal_lib, "xmimsim-metal", G_MODULE_SUFFIX);
-	module = g_module_open(module_path, 0);
-	g_free(module_path);
-	g_free(metal_lib);
-	if (!module) {
-		fprintf(stderr, "Could not open xmimsim-metal: %s\n", g_module_error());
-		return 0;
-	}
-	if (!g_module_symbol(module, "xmi_solid_angle_calculation_metal", (gpointer *) &_xmi_solid_angle_calculation_metal)) {
-		fprintf(stderr, "Error retrieving xmi_solid_angle_calculation_metal in xmimsim-metal: %s\n", g_module_error());
-		return 0;
-	}
-	if (_xmi_solid_angle_calculation_metal != NULL) {
-		int rv = _xmi_solid_angle_calculation_metal(inputFPtr, solid_angle, g_strdup(input_string), xmo);
-		if (rv == 0) {
-			fprintf(stderr, "Metal calculation failed: fallback to OpenCL and Fortran implementations\n");
-			return 0;
-		}
-	}
-	else {
-		fprintf(stderr, "xmi_solid_angle_calculation_metal is NULL\n");
-		return 0;
-	}
-	if (!g_module_close(module)) {
-		fprintf(stderr, "Warning: could not close module xmimsim-metal: %s\n", g_module_error());
-	}
-	return 1;
-}
-#endif
-
-#if defined(HAVE_OPENCL_CL_H) || defined(HAVE_CL_CL_H)
-int xmi_solid_angle_calculation_cl(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo) {
-	XmiSolidAngleCalculation _xmi_solid_angle_calculation_cl;
-	GModule *module;
-	gchar *module_path;
-	gchar *opencl_lib;
-
-	//try to open the module
-	if (!g_module_supported()) {
-		fprintf(stderr, "No module support on this platform\n");
-		return 0;
-	}
-
-	const gchar *opencl_lib_env = g_getenv("XMIMSIM_CL_LIB");
-	if (opencl_lib_env != NULL) {
-		opencl_lib = g_strdup(opencl_lib_env);
-	}
-	else {
-#ifdef G_OS_WIN32
-		if (xmi_registry_win_query(XMI_REGISTRY_WIN_OPENCL_LIB, &opencl_lib) == 0)
-			return 0;
-#elif defined(MAC_INTEGRATION)
-		if (xmi_resources_mac_query(XMI_RESOURCES_MAC_OPENCL_LIB, &opencl_lib) == 0)
-			return 0;
-#else
-		opencl_lib = g_strdup(XMI_OPENCL_LIB);
-#endif
-	}
-	module_path = g_strdup_printf("%s" G_DIR_SEPARATOR_S "%s.%s", opencl_lib, "xmimsim-cl", G_MODULE_SUFFIX);
-	module = g_module_open(module_path, 0);
-	g_free(module_path);
-	g_free(opencl_lib);
-	if (!module) {
-		fprintf(stderr, "Could not open xmimsim-cl: %s\n", g_module_error());
-		return 0;
-	}
-	if (!g_module_symbol(module, "xmi_solid_angle_calculation_cl", (gpointer *) &_xmi_solid_angle_calculation_cl)) {
-		fprintf(stderr, "Error retrieving xmi_solid_angle_calculation_cl in xmimsim-cl: %s\n", g_module_error());
-		return 0;
-	}
-	if (_xmi_solid_angle_calculation_cl != NULL) {
-		int rv = _xmi_solid_angle_calculation_cl(inputFPtr, solid_angle, g_strdup(input_string), xmo);
-		if (rv == 0) {
-			fprintf(stderr, "OpenCL calculation failed: fallback to Fortran implementation\n");
-			return 0;
-		}
-	}
-	else {
-		fprintf(stderr, "xmi_solid_angle_calculation_cl is NULL\n");
-		return 0;
-	}
-	if (!g_module_close(module)) {
-		fprintf(stderr, "Warning: could not close module xmimsim-cl: %s\n", g_module_error());
-	}
-	return 1;
-}
-#endif
-
 void xmi_solid_angle_calculation(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo) {
-	// the grid is filled with an exact kernel on the CPU: the GPU plug-ins are not used here
 	xmi_solid_angle_calculation_f(inputFPtr, solid_angle, g_strdup(input_string), xmo);
 }
 

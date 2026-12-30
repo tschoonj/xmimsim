@@ -1046,15 +1046,6 @@ gboolean xmi_msim_job_start(XmiMsimJob *job, GError **error) {
 		g_ptr_array_add(job->argv, g_strdup("--verbose"));
 	}
 
-#if defined(HAVE_OPENCL_CL_H) || defined(HAVE_CL_CL_H) || defined(HAVE_METAL)
-	if (job->options->use_gpu) {
-		g_ptr_array_add(job->argv, g_strdup("--enable-gpu"));
-	}
-	else {
-		g_ptr_array_add(job->argv, g_strdup("--disable-gpu"));
-	}
-#endif
-
 	gchar *temp = g_strdup(job->options->custom_detector_response);
 	if (temp && strlen(g_strstrip(temp))) {
 		g_ptr_array_add(job->argv, g_strdup_printf("--custom-detector-response=%s", temp));

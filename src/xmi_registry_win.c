@@ -43,9 +43,6 @@ int xmi_registry_win_query(int kind, char **regcontents) {
 		case XMI_REGISTRY_WIN_SHARE:
 			g_string_append(stringkey,"share");
 			break;
-		case XMI_REGISTRY_WIN_OPENCL_LIB:
-			g_string_append(stringkey,"opencllib");
-			break;
 		case XMI_REGISTRY_WIN_SOURCES:
 			g_string_append(stringkey,"sources");
 			break;
