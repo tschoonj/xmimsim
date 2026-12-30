@@ -26,10 +26,16 @@ USE :: easyRNG
 
 INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 1024, grid_dims_theta_n = 1024
 !INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 500, grid_dims_theta_n = 500
+!only used by the OpenCL and Metal plug-ins
 INTEGER (C_LONG) :: hits_per_single = 5000
 BIND(C,NAME='hits_per_single') :: hits_per_single
 REAL (C_DOUBLE), PARAMETER :: M_PI = 3.14159265358979323846_C_DOUBLE
 
+!Gauss-Legendre rule used by xmi_solid_angle_arc, set up once per thread
+INTEGER, PARAMETER :: sa_gl_n = 32
+REAL (C_DOUBLE), DIMENSION(sa_gl_n), SAVE :: sa_gl_x, sa_gl_w
+LOGICAL, SAVE :: sa_gl_ready = .FALSE.
+!$omp threadprivate(sa_gl_x, sa_gl_w, sa_gl_ready)
 
 
 TYPE, BIND(C) :: xmi_solid_angleC
@@ -290,13 +296,6 @@ FUNCTION xmi_solid_angle_calculation_f(inputFPtr,&
 solid_anglePtr,input_string,options)&
 BIND(C,NAME='xmi_solid_angle_calculation_f')&
 RESULT(rv)
-        !let's use some of that cool Fortran 2003 floating point exception
-        !handling as there seems to be a problem with the ACOS calls...
-#if DEBUG == 1
-        USE, INTRINSIC :: ieee_exceptions
-#endif
-
-
         IMPLICIT NONE
 
         TYPE (C_PTR), VALUE, INTENT(IN) :: inputFPtr
@@ -311,18 +310,9 @@ RESULT(rv)
         grid_dims_theta_vals
         INTEGER (C_LONG) :: i,j
         REAL (C_DOUBLE), POINTER, DIMENSION(:,:) :: solid_angles
-        INTEGER :: max_threads, thread_num
-        TYPE (easy_rng_type) :: rng_type
-        TYPE (easy_rng) :: rng
-        INTEGER (C_LONG), ALLOCATABLE, TARGET, DIMENSION(:) :: seeds
-        INTEGER (C_INT) :: xmlstringlength
         INTEGER (C_INT) :: progress_percentage , grid_r_counter, percentage
-
-#if DEBUG == 1
-        LOGICAL, DIMENSION(3) :: flag_value
-
-        CALL ieee_set_flag(ieee_usual,.FALSE.)
-#endif
+        REAL (C_DOUBLE) :: a, c, H
+        INTEGER (C_INT) :: collimator_present
 
         rv = 0
 
@@ -342,71 +332,42 @@ RESULT(rv)
 
         solid_angle%xmi_input_string = input_string
 
+        a = inputF%detector%detector_radius
+        c = inputF%detector%collimator_radius
+        H = inputF%geometry%collimator_height
+        collimator_present = MERGE(1_C_INT, 0_C_INT, &
+                inputF%detector%collimator_present)
+
         !second step: for every grid point calculate the solid angle
-        max_threads = options%omp_num_threads
-
-        ALLOCATE(seeds(max_threads))
-
-        !fetch some seeds
-        IF (xmi_get_random_numbers(C_LOC(seeds), INT(max_threads,KIND=C_LONG)) == 0) RETURN
-
-        rng_type = easy_rng_mt19937
         grid_r_counter = 0
         progress_percentage = 1
 
-        !WRITE (6,'(A)') 'before single solid angle calc'
-
-!$omp parallel default(shared) private(j,rng, thread_num, percentage)&
-!$omp num_threads(max_threads)
-        thread_num = omp_get_thread_num()
-
-        rng = easy_rng_alloc(rng_type)
-        CALL easy_rng_set(rng,seeds(thread_num+1))
-
+!$omp parallel default(shared) private(j, percentage)&
+!$omp num_threads(options%omp_num_threads)
 !$omp do schedule(dynamic)
         DO i=1,grid_dims_r_n
            DO j=1,grid_dims_theta_n
-                solid_angles(i,j) = xmi_single_solid_angle_calculation(inputF,&
-                grid_dims_r_vals(i), grid_dims_theta_vals(j), rng)
+                solid_angles(i,j) = xmi_solid_angle_exact(a, c, H,&
+                collimator_present, grid_dims_r_vals(i), grid_dims_theta_vals(j))
            ENDDO
 
-
-!$omp critical 
+!$omp critical
            grid_r_counter = grid_r_counter + 1
            percentage = INT(REAL(grid_r_counter, C_DOUBLE) * 100 / grid_dims_r_n, C_INT)
            IF (percentage .GE. progress_percentage .AND.&
                 options%verbose == 1_C_INT) THEN
                 progress_percentage = progress_percentage + 1
-#if __GNUC__ == 4 && __GNUC_MINOR__ < 6
-                CALL xmi_print_progress('Solid angle calculation at'&
-                //C_NULL_CHAR, percentage)
-#else
                 WRITE (output_unit,'(A,I3,A)')&
                 'Solid angle calculation at ',percentage,' %'
-#endif
            ENDIF
 !$omp end critical
         ENDDO
-
-
-
 !$omp end do
-        CALL easy_rng_free(rng)
 !$omp end parallel
 
-#if DEBUG == 1
-        WRITE (6,'(A,5F13.5)') 'grid_dims_r_vals:',grid_dims_r_vals(1:5)
-        WRITE (6,'(A,5F13.5)') 'grid_dims_theta_vals:',grid_dims_theta_vals(1:5)
-#endif
-
         IF (options%verbose == 1_C_INT) THEN
-#if __GNUC__ == 4 && __GNUC_MINOR__ < 6
-                CALL xmi_print_progress('Solid angle calculation finished'&
-                //C_NULL_CHAR,-1_C_INT)
-#else
                 WRITE (output_unit,'(A)') &
                 'Solid angle calculation finished'
-#endif
         ENDIF
 
         rv = 1
@@ -414,286 +375,139 @@ RESULT(rv)
         RETURN
 ENDFUNCTION xmi_solid_angle_calculation_f
 
-
-FUNCTION xmi_single_solid_angle_calculation(inputF, r1, theta1, rng) &
-RESULT(rv)
-
-        !let's use some of that cool Fortran 2003 floating point exception
-        !handling as there seems to be a problem with the ACOS calls...
-#if DEBUG == 1
-        USE, INTRINSIC :: ieee_exceptions
-#endif
-        USE, INTRINSIC :: ISO_FORTRAN_ENV
+SUBROUTINE xmi_gauss_legendre(x, w)
+        !nodes and weights of the Gauss-Legendre rule on [-1,1] with SIZE(x) nodes
         IMPLICIT NONE
+        REAL (C_DOUBLE), DIMENSION(:), INTENT(OUT) :: x, w
+        INTEGER :: n, i, j, iter
+        REAL (C_DOUBLE) :: z, z1, p1, p2, p3, pp
 
-
-
-        TYPE (xmi_input), INTENT(IN) :: inputF
-        TYPE (easy_rng), INTENT(IN) :: rng
-        REAL (C_DOUBLE), INTENT(IN) :: r1, theta1
-        REAL (C_DOUBLE) :: rv
-
-        REAL (C_DOUBLE) :: theta_planes
-        REAL (C_DOUBLE), DIMENSION(3), PARAMETER :: detector_normal = [0.0,&
-        0.0,1.0]
-        REAL (C_DOUBLE), DIMENSION(3) :: cone_base_normal
-        REAL (C_DOUBLE) :: full_cone_solid_angle
-        REAL (C_DOUBLE) :: full_cone_base_radius
-        REAL (C_DOUBLE) :: full_cone_apex
-        REAL (C_DOUBLE), DIMENSION(3,3) :: rotation_matrix
-        REAL (C_DOUBLE) :: theta_rng, phi_rng
-        INTEGER (C_LONG) :: detector_hits
-        REAL (C_DOUBLE), DIMENSION(3) :: dirv_from_cone
-        REAL (C_DOUBLE), DIMENSION(3) :: dirv_from_detector
-        TYPE (xmi_plane) :: detector_plane,collimator_plane
-        TYPE (xmi_line) :: photon_line
-        REAL (C_DOUBLE), DIMENSION(3) :: intersection_point
-        INTEGER (C_LONG) :: i
-        REAL (C_DOUBLE) :: r2, r
-        REAL (C_DOUBLE) :: theta2, theta
-        LOGICAL :: outside_collimator
-        REAL (C_DOUBLE) :: alpha1, alpha2, beta
-        REAL (C_DOUBLE) :: cos_full_cone_apex
-
-#if DEBUG == 1
-        LOGICAL, DIMENSION(3) :: flag_value
-
-        CALL ieee_set_flag(ieee_usual,.FALSE.)
-#endif
-
-
-        !make distinction between several cases: no collimator, cilindrical
-        !collimator, conical collimator
-        IF (inputF%detector%collimator_present .EQV. .FALSE.) THEN
-                !no collimator
-                r = r1
-                theta = theta1
-                full_cone_base_radius = &
-                inputF%detector%detector_radius!/SIN(theta)
-                outside_collimator = .FALSE.
-        ELSEIF &
-        (ABS(inputF%detector%collimator_radius-inputF%detector%detector_radius)&
-        .LT. 0.000001_C_DOUBLE) THEN
-                !cilindrical collimator
-                !if position is within the cylinder, ignore the collimator
-                !if not, use the collimator opening as base cone
-                IF (r1*COS(theta1) .LE. inputF%detector%detector_radius) THEN
-                        r = r1
-                        theta = theta1
-                        full_cone_base_radius = &
-                        inputF%detector%detector_radius!/SIN(theta)
-                ELSE
-                        r = SQRT(r1**2 - &
-                        2.0_C_DOUBLE*r1*SIN(theta1)*inputF%geometry%collimator_height + &
-                        inputF%geometry%collimator_height**2)
-                        theta = ACOS(r1*COS(theta1)/r)
-                        full_cone_base_radius = &
-                        inputF%detector%collimator_radius!/SIN(theta)
-#if DEBUG == 1
-                        CALL ieee_get_flag(ieee_usual, flag_value)
-                        IF (ANY(flag_value)) THEN
-                                WRITE (*,'(A,I)') &
-                                'FPE in xmi_solid angle line ',__LINE__
-                                STOP
-                        ENDIF
-#endif
-                ENDIF
-                IF (r1*SIN(theta1) .GT. inputF%geometry%collimator_height) THEN
-                        outside_collimator = .TRUE.
-                ELSE
-                        outside_collimator = .FALSE.
-                ENDIF
-        ELSE
-                !conical collimator
-                !if position is within cone (FULL cone!), ignore the collimator
-                !otherwise use collimator opening as base
-                IF (r1*COS(theta1) .LE. inputF%detector%detector_radius .AND.&
-                r1*SIN(theta1) .LE.&
-                (inputF%geometry%collimator_height)*(r1*COS(theta1)-&
-                inputF%detector%detector_radius)/(inputF%detector%collimator_radius&
-                -inputF%detector%detector_radius)) THEN
-                        r = r1
-                        theta = theta1
-                        full_cone_base_radius = &
-                        inputF%detector%detector_radius!/SIN(theta)
-                ELSEIF (r1*SIN(theta1) .LE. inputF%geometry%collimator_height)&
-                THEN
-                        rv = 0.0_C_DOUBLE
-                        RETURN
-                ELSE
-                        r = SQRT(r1**2 - &
-                        2.0_C_DOUBLE*r1*SIN(theta1)*inputF%geometry%collimator_height + &
-                        inputF%geometry%collimator_height**2)
-                        theta = ACOS(r1*COS(theta1)/r)
-                        full_cone_base_radius = &
-                        inputF%detector%collimator_radius!/SIN(theta)
-#if DEBUG == 1
-                        CALL ieee_get_flag(ieee_usual, flag_value)
-                        IF (ANY(flag_value)) THEN
-                                WRITE (*,'(A,I)') &
-                                'FPE in xmi_solid angle line ',__LINE__
-                                STOP
-                        ENDIF
-#endif
-                ENDIF
-                IF (r1*SIN(theta1) .GT. inputF%geometry%collimator_height) THEN
-                        outside_collimator = .TRUE.
-                ELSE
-                        outside_collimator = .FALSE.
-                ENDIF
-        ENDIF
-
-
-        !define proper cone
-        !calculate angle between actual detector plane and base of new cone
-        cone_base_normal(1) = 0.0_C_DOUBLE
-        cone_base_normal(2) = COS(theta)
-        cone_base_normal(3) = SIN(theta)
-
-
-        !calculate full_cone_base_radius
-        beta = ATAN(full_cone_base_radius/r)
-        alpha1 = ATAN(full_cone_base_radius*SIN(theta)/&
-        (r - full_cone_base_radius*COS(theta)))
-        !alpha2 = ATAN(full_cone_base_radius*SIN(theta)/&
-        !(r + full_cone_base_radius*COS(theta)))
-
-        IF (alpha1 .LE. 0.0) &
-                alpha1=alpha1+M_PI
-
-        !full_cone_apex must always be at least equal to beta...
-        !IF (beta .GT. alpha1 .AND. beta .GT. alpha2) THEN
-        !        full_cone_apex = beta
-        !ELSE
-        !        full_cone_apex = MAX(alpha1, alpha2)
-        !ENDIF
-        full_cone_apex = MAX(beta, alpha1)
-
-
-
-        cos_full_cone_apex = COS(full_cone_apex)
-
-        full_cone_solid_angle = 2*M_PI*(1.0_C_DOUBLE -&
-        cos_full_cone_apex)
-
-        rotation_matrix(:,1) = [1.0_C_DOUBLE, 0.0_C_DOUBLE, 0.0_C_DOUBLE]
-        rotation_matrix(:,2) = [0.0_C_DOUBLE,&
-        -1.0_C_DOUBLE*SIN(theta),COS(theta)]
-        rotation_matrix(:,3) = [0.0_C_DOUBLE,&
-        -1.0_C_DOUBLE*COS(theta),-1.0_C_DOUBLE*SIN(theta)]
-
-
-        detector_hits = 0_C_LONG
-
-        detector_plane%point = [0.0_C_DOUBLE, 0.0_C_DOUBLE, 0.0_C_DOUBLE]
-        detector_plane%normv = detector_normal
-        IF (outside_collimator .EQV. .TRUE.) THEN
-                collimator_plane%point = [0.0_C_DOUBLE, 0.0_C_DOUBLE, inputF%geometry%collimator_height]
-                collimator_plane%normv = detector_normal
-        ENDIF
-
-        photon_line%point = [0.0_C_DOUBLE, r1*COS(theta1), r1*SIN(theta1)]
-!#define DEBUG 1
-#if DEBUG == 1
-        WRITE (6,'(A,F12.6)') 'r: ',r
-        WRITE (6,'(A,F12.6)') 'theta: ',theta
-        WRITE (6,'(A,F12.6)') 'r1: ',r1
-        WRITE (6,'(A,F12.6)') 'theta1: ',theta1
-        WRITE (6,'(A,L4)') 'collimator_present: ',inputF%detector%collimator_present
-        WRITE (6,'(A,F12.6)') 'full_cone_apex:' , full_cone_apex
-        WRITE (6,'(A,F12.6)') 'full_cone_solid_angle ' , full_cone_solid_angle
-        WRITE (6,'(A,F12.6)') 'detector_radius ',inputF%detector%detector_radius
-        WRITE (6,'(A,F12.6)') 'collimator_radius ',inputF%detector%collimator_radius
-        WRITE (6,'(A,F12.6)') 'collimator_height ',inputF%geometry%collimator_height
-        WRITE (6,'(A,I6)') 'hits_per_single ', hits_per_single
-        WRITE (6,'(A,3F12.6)') 'photon_line%point ',photon_line%point
-        WRITE (6,'(A,3F12.6)') 'detector_plane%point ',detector_plane%point
-        WRITE (6,'(A,3F12.6)') 'detector_plane%normv ',detector_plane%normv
-#endif
-#undef DEBUG
-
-
-        DO i=1,hits_per_single
-            theta_rng = ACOS(1.0_C_DOUBLE-easy_rng_uniform(rng)*(1.0_C_DOUBLE-cos_full_cone_apex))
-            !theta_rng = ACOS(1.0_C_DOUBLE-0.5*(1.0_C_DOUBLE-cos_full_cone_apex))
-#if DEBUG == 1
-            CALL ieee_get_flag(ieee_usual, flag_value)
-            IF (ANY(flag_value)) THEN
-                WRITE (*,'(A,I)') &
-                'FPE in xmi_solid angle line ',__LINE__
-                STOP
-            ENDIF
-#endif
-            !theta_rng = easy_rng_uniform(rng)*full_cone_apex
-            phi_rng = easy_rng_uniform(rng)*2.0_C_DOUBLE*M_PI
-            !phi_rng = 0.5*2.0_C_DOUBLE*M_PI
-
-#if DEBUG == 1
-                WRITE (*,'(A,F12.4)') 'theta_rng:',theta_rng
-                WRITE (*,'(A,F12.4)') 'phi_rng:',phi_rng
-#endif
-
-                dirv_from_cone(1) = SIN(theta_rng)*COS(phi_rng)
-                dirv_from_cone(2) = SIN(theta_rng)*SIN(phi_rng)
-                dirv_from_cone(3) = COS(theta_rng)
-#if DEBUG == 1
-                WRITE (*,'(A,3F12.5)') 'dirv_from_cone:',dirv_from_cone
-#endif
-                dirv_from_detector = MATMUL(rotation_matrix, dirv_from_cone)
-
-#if DEBUG == 1
-                WRITE (*,'(A,3F12.5)') 'dirv_from_detector:',dirv_from_detector
-#endif
-                !calculate intersection with detector plane
-                photon_line%dirv = dirv_from_detector
-
-                IF (DOT_PRODUCT(detector_normal,dirv_from_detector) .GE. 0.0)&
-                        CYCLE
-
-                IF (outside_collimator .EQV. .TRUE.) THEN
-                        !calculate intersection with collimator opening
-                        IF (xmi_intersection_plane_line(collimator_plane, photon_line,&
-                        intersection_point) == 0) THEN
-                                WRITE(error_unit,'(A,F12.7)') 'theta: ',theta
-                                WRITE(error_unit,'(A,F12.7)') 'r: ',r
-                                CALL xmi_exit(1)
-                        ENDIF
-                        intersection_point(3) = 0.0_C_DOUBLE
-                        IF (norm(intersection_point) .GT. inputF%detector%collimator_radius) &
-                                CYCLE
-
-                ENDIF
-
-                IF (xmi_intersection_plane_line(detector_plane, photon_line,&
-                intersection_point) == 0) THEN
-                        WRITE(error_unit,'(A,F12.7)') 'theta: ',theta
-                        WRITE(error_unit,'(A,F12.7)') 'r: ',r
-                        CALL xmi_exit(1)
-                ENDIF
-#if DEBUG ==1
-                WRITE (*,'(A,3F12.4)') 'intersection_point: ',intersection_point
-#endif
-
-                IF (norm(intersection_point) .LE. inputF%detector%detector_radius) &
-                        detector_hits = detector_hits +1
+        n = SIZE(x)
+        DO i=1,(n+1)/2
+                z = COS(M_PI*(REAL(i, C_DOUBLE)-0.25_C_DOUBLE)/&
+                (REAL(n, C_DOUBLE)+0.5_C_DOUBLE))
+                DO iter=1,100
+                        p1 = 1.0_C_DOUBLE
+                        p2 = 0.0_C_DOUBLE
+                        DO j=1,n
+                                p3 = p2
+                                p2 = p1
+                                p1 = (REAL(2*j-1, C_DOUBLE)*z*p2-REAL(j-1, C_DOUBLE)*p3)/&
+                                REAL(j, C_DOUBLE)
+                        ENDDO
+                        pp = REAL(n, C_DOUBLE)*(z*p1-p2)/(z*z-1.0_C_DOUBLE)
+                        z1 = z
+                        z = z1-p1/pp
+                        IF (ABS(z-z1) .LE. 1.0E-15_C_DOUBLE) EXIT
+                ENDDO
+                x(i) = -z
+                x(n+1-i) = z
+                w(i) = 2.0_C_DOUBLE/((1.0_C_DOUBLE-z*z)*pp*pp)
+                w(n+1-i) = w(i)
         ENDDO
-!#define DEBUG 1
-#if DEBUG == 1
-        WRITE (6,'(A, F12.4)') 'beta',beta
-        WRITE (6,'(A, F12.4)') 'alpha1',alpha1
-        WRITE (6,'(A,I10)') 'detector_hits:',detector_hits
-        WRITE (6,'(A, 3F12.4)') 'intersection_point',intersection_point
-#endif
-#undef DEBUG
+ENDSUBROUTINE xmi_gauss_legendre
 
-        rv = full_cone_solid_angle &
-        *REAL(detector_hits,C_DOUBLE)/REAL(hits_per_single,C_DOUBLE)
+FUNCTION xmi_solid_angle_arc(R, absd, rmd, z, u1, u2) RESULT(rv)
+        !Solid angle contribution of the boundary of a disk of radius R in the
+        !plane z=0, seen from a point at height z whose foot is at distance
+        !absd from the disk centre (rmd = R-absd, passed separately to avoid
+        !cancellation). Covers the two arcs u1 <= |psi| <= u2, 0 <= u1 < u2 <= pi,
+        !with psi measured from the rim point nearest to the foot:
+        !2 R Int_u1^u2 (R-absd*cos(psi))/(w*(w+z)) dpsi,
+        !w**2 = rmd**2 + z**2 + 2 R absd (1-cos(psi)).
+        !The substitution psi = eta*sinh(s) resolves the near-singularities of
+        !the integrand at psi = +/- i*eta.
+        IMPLICIT NONE
+        REAL (C_DOUBLE), INTENT(IN) :: R, absd, rmd, z, u1, u2
+        REAL (C_DOUBLE) :: rv
+        REAL (C_DOUBLE) :: q, p, eta, s1, s2, sc, sh, e, u, omc, w, my_sum
+        INTEGER :: i
 
+        IF (.NOT. sa_gl_ready) THEN
+                CALL xmi_gauss_legendre(sa_gl_x, sa_gl_w)
+                sa_gl_ready = .TRUE.
+        ENDIF
 
+        q = rmd*rmd + z*z
+        p = 4.0_C_DOUBLE*R*absd
+        !the map is nearly linear once eta exceeds 10
+        IF (q .GE. 5.5E3_C_DOUBLE*p) THEN
+                eta = 10.0_C_DOUBLE
+        ELSE
+                eta = 2.0_C_DOUBLE*ASINH(SQRT(q/p))
+        ENDIF
 
-        !CALL xmi_exit(0)
-        RETURN
-ENDFUNCTION xmi_single_solid_angle_calculation
+        s1 = ASINH(u1/eta)
+        s2 = ASINH(u2/eta)
+        sc = 0.5_C_DOUBLE*(s1+s2)
+        sh = 0.5_C_DOUBLE*(s2-s1)
+
+        my_sum = 0.0_C_DOUBLE
+        DO i=1,sa_gl_n
+                e = EXP(sc + sh*sa_gl_x(i))
+                u = 0.5_C_DOUBLE*eta*(e-1.0_C_DOUBLE/e)
+                omc = 2.0_C_DOUBLE*SIN(0.5_C_DOUBLE*u)**2
+                w = SQRT(q + 2.0_C_DOUBLE*R*absd*omc)
+                my_sum = my_sum + sa_gl_w(i)*(rmd + absd*omc)/(w*(w+z))*&
+                0.5_C_DOUBLE*eta*(e+1.0_C_DOUBLE/e)
+        ENDDO
+
+        rv = 2.0_C_DOUBLE*R*sh*my_sum
+ENDFUNCTION xmi_solid_angle_arc
+
+FUNCTION xmi_solid_angle_exact(a, c, H, collimator_present, r, theta) &
+BIND(C,NAME='xmi_solid_angle_exact') RESULT(rv)
+        !Solid angle subtended by a detector disk of radius a in the plane z=0,
+        !centred on the origin, at the point (r*cos(theta), 0, r*sin(theta)).
+        !With collimator_present /= 0, a conical collimator (opaque frustum
+        !wall, aperture of radius c < a at height H) restricts the view.
+        IMPLICIT NONE
+        REAL (C_DOUBLE), VALUE, INTENT(IN) :: a, c, H, r, theta
+        INTEGER (C_INT), VALUE, INTENT(IN) :: collimator_present
+        REAL (C_DOUBLE) :: rv
+        REAL (C_DOUBLE) :: rho, z, zh, D, R2, t, hc, a1, a2
+
+        rv = 0.0_C_DOUBLE
+        rho = r*COS(theta)
+        z = r*SIN(theta)
+
+        IF (z .LE. 0.0_C_DOUBLE) RETURN
+
+        IF (collimator_present == 0_C_INT) THEN
+                rv = xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI)
+                RETURN
+        ELSEIF (z .LE. H) THEN
+                !inside the collimator the wall does not block the detector,
+                !outside it the wall blocks everything
+                IF (rho .LE. a-(a-c)*z/H) &
+                        rv = xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI)
+                RETURN
+        ENDIF
+
+        !above the collimator: the visible part of the detector is its
+        !intersection with the projection of the aperture from the point onto z=0,
+        !a disk of radius R2 centred at a distance D from the origin, on the far side
+        zh = z-H
+        D = rho*H/zh
+        R2 = c*z/zh
+
+        IF (D .GE. a+R2) THEN
+                RETURN
+        ELSEIF (D .LE. R2-a) THEN
+                rv = xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI)
+        ELSEIF (D .LE. a-R2) THEN
+                rv = xmi_solid_angle_arc(R2, D+rho, z*(c-rho)/zh, z, 0.0_C_DOUBLE, M_PI)
+        ELSE
+                !lens: t is the distance from the origin to the common chord,
+                !using D-R2 = (rho*H-c*z)/zh and D+R2 = (rho*H+c*z)/zh
+                t = (a*a+(rho*H-c*z)*(rho*H+c*z)/(zh*zh))/(2.0_C_DOUBLE*D)
+                hc = SQRT(MAX(a*a-t*t, 0.0_C_DOUBLE))
+                a1 = ATAN2(hc, t)
+                a2 = ATAN2(hc, D-t)
+                rv = xmi_solid_angle_arc(a, rho, a-rho, z, M_PI-a1, M_PI) + &
+                xmi_solid_angle_arc(R2, D+rho, z*(c-rho)/zh, z, 0.0_C_DOUBLE, a2)
+        ENDIF
+ENDFUNCTION xmi_solid_angle_exact
 
 FUNCTION xmi_get_solid_angle(solid_angles, inputF, detector_solid_angle, rng,&
 coords)&
@@ -767,11 +581,14 @@ RESULT(rv)
 #endif
 
         IF (pos_1 == -1 .OR. pos_2 == -1) THEN
-                !not found in solid angles!
-                !baddddddd
-                !calculate it ourself...
-                detector_solid_angle =&
-                xmi_single_solid_angle_calculation(inputF, r, theta, rng)
+                !outside the grid: evaluate the kernel directly
+                !(rng is no longer used)
+                detector_solid_angle = xmi_solid_angle_exact(&
+                inputF%detector%detector_radius,&
+                inputF%detector%collimator_radius,&
+                inputF%geometry%collimator_height,&
+                MERGE(1_C_INT, 0_C_INT, inputF%detector%collimator_present),&
+                r, theta)
                 rv=1
         ELSE
                 !found! interpolate...
