@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [master]   # other branches are built through their pull requests
   pull_request:
   schedule:
     - cron: '17 3 * * 0'   # weekly, to notice breakage from new dependency releases
