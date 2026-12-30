@@ -17,3 +17,4 @@ subprojects/packagecache/
 .DS_Store
 /subprojects/*/
 !/subprojects/*.wrap
+/subprojects/.wraplock
