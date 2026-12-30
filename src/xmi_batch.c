@@ -44,8 +44,16 @@ struct _XmiMsimBatchAbstractPrivate {
 	gchar *executable;
 	gchar **extra_options;
 	gchar *last_finished_message;
-	GMainLoop *main_loop;
 	gboolean valid_object;
+	// The batch runs its jobs one after the other on the main context of the
+	// thread that called start(): all signals are emitted there, and all
+	// methods are to be called from that thread.
+	GMainContext *context;
+	guint next_job;
+	guint n_jobs;
+	gulong job_stdout_handler;
+	gulong job_stderr_handler;
+	gulong job_finished_handler;
 };
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(XmiMsimBatchAbstract, xmi_msim_batch_abstract, G_TYPE_OBJECT)
@@ -275,8 +283,8 @@ static void xmi_msim_batch_abstract_finalize(GObject *object) {
 	g_free(batch->priv->executable);
 	g_strfreev(batch->priv->extra_options);
 	g_free(batch->priv->last_finished_message);
-	if (batch->priv->main_loop)
-		g_main_loop_unref(batch->priv->main_loop);
+	if (batch->priv->context)
+		g_main_context_unref(batch->priv->context);
 
 	G_OBJECT_CLASS(xmi_msim_batch_abstract_parent_class)->finalize(object);
 }
@@ -339,11 +347,51 @@ static void xmi_msim_batch_abstract_get_property(GObject *object, guint prop_id,
 	}
 }
 
-static void batch_finished_cb(XmiMsimBatchAbstract *batch, GAsyncResult *result, gpointer data) {
-	gchar *message = g_task_propagate_pointer(G_TASK(result), NULL);
-	if (!batch->priv->do_not_emit) /* necessary to avoid blunt kills from emitting useless signals  */
-		g_signal_emit(batch, signals[FINISHED_EVENT], 0, batch->priv->successful, message);
-	g_free(message);
+typedef struct {
+	XmiMsimBatchAbstract *batch;
+	gboolean successful;
+	gchar *message;
+} BatchFinishedData;
+
+static gboolean batch_emit_finished_idle(BatchFinishedData *data) {
+	if (!data->batch->priv->do_not_emit) /* necessary to avoid blunt kills from emitting useless signals  */
+		g_signal_emit(data->batch, signals[FINISHED_EVENT], 0, data->successful, data->message);
+	return G_SOURCE_REMOVE;
+}
+
+static void batch_finished_data_free(BatchFinishedData *data) {
+	g_free(data->message);
+	g_object_unref(data->batch);
+	g_free(data);
+}
+
+// the finished event is never emitted from within the call that ended the batch
+static void batch_schedule_finished_event(XmiMsimBatchAbstract *batch, gboolean successful, gchar *message) {
+	BatchFinishedData *data = g_malloc0(sizeof(BatchFinishedData));
+	data->batch = g_object_ref(batch);
+	data->successful = successful;
+	data->message = message;
+
+	GSource *source = g_idle_source_new();
+	g_source_set_callback(source, (GSourceFunc) batch_emit_finished_idle, data, (GDestroyNotify) batch_finished_data_free);
+	g_source_attach(source, batch->priv->context);
+	g_source_unref(source);
+}
+
+// ends a batch that has been started: takes over message
+static void batch_finish(XmiMsimBatchAbstract *batch, gboolean successful, gchar *message, gboolean job_was_active) {
+	batch->priv->paused = FALSE;
+	if (job_was_active || batch->priv->active_job != NULL) {
+		g_clear_object(&batch->priv->active_job);
+		g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, NULL);
+	}
+	batch->priv->running = FALSE;
+	g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
+	batch->priv->finished = TRUE;
+	batch->priv->successful = successful;
+	batch_schedule_finished_event(batch, successful, message);
+	// the reference that kept the batch alive while it was running
+	g_object_unref(batch);
 }
 
 static void batch_process_stdout_event(XmiMsimBatchAbstract *batch, gchar *buffer, XmiMsimJob *job) {
@@ -358,116 +406,74 @@ static void batch_process_stderr_event(XmiMsimBatchAbstract *batch, gchar *buffe
 	g_free(buffer_copy);
 }
 
+static void batch_start_next_job(XmiMsimBatchAbstract *batch);
+
 static void batch_process_finished_event(XmiMsimJob *job, gboolean success, gchar *message, XmiMsimBatchAbstract *batch) {
 	g_free(batch->priv->last_finished_message);
 	batch->priv->last_finished_message = g_strdup(message);
-	g_main_loop_quit(batch->priv->main_loop);
-}
 
-static void batch_thread(GTask *task, XmiMsimBatchAbstract *batch, gpointer task_data, GCancellable *cancellable) {
-	const guint n_jobs = XMI_MSIM_BATCH_ABSTRACT_GET_CLASS(batch)->get_number_of_jobs(batch);
+	g_signal_handler_disconnect(job, batch->priv->job_stdout_handler);
+	g_signal_handler_disconnect(job, batch->priv->job_stderr_handler);
+	g_signal_handler_disconnect(job, batch->priv->job_finished_handler);
 
-	if (n_jobs == 0) {
-		batch->priv->finished = TRUE;
-		g_task_return_pointer(task, g_strdup("Batch could not be started as number of jobs is 0"), g_free);
+	// check job status!
+	if (!xmi_msim_job_was_successful(job)) {
+		batch_finish(batch, FALSE, g_strdup_printf("Job finished with error %s", batch->priv->last_finished_message), TRUE);
 		return;
 	}
 
-	GMainContext *main_context = g_main_context_new();
-	g_main_context_push_thread_default(main_context);
+	double progress = (double) (batch->priv->next_job + 1) / batch->priv->n_jobs;
+	g_signal_emit(batch, signals[PROGRESS_EVENT], 0, progress);
+	g_clear_object(&batch->priv->active_job);
+	batch->priv->next_job++;
+	batch_start_next_job(batch);
+}
 
-	guint job_i;
+static void batch_start_next_job(XmiMsimBatchAbstract *batch) {
+	XmiMsimBatchAbstractPrivate *priv = batch->priv;
 
-	batch->priv->running = TRUE;
-	g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
-
-	for (job_i = 0 ; job_i < n_jobs ; job_i++) {
-		GError *error = NULL;
-		XmiMsimJob *job = XMI_MSIM_BATCH_ABSTRACT_GET_CLASS(batch)->get_job(batch, job_i, &error);
-		if (error != NULL) {
-			batch->priv->running = FALSE;
-			g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
-			batch->priv->finished = TRUE;
-			g_task_return_pointer(task, g_strdup(error->message), g_free);
-			g_clear_error(&error);
-			g_main_context_pop_thread_default(main_context);
-			g_main_context_unref(main_context);
-			return;
-		}
-		xmi_msim_job_send_all_stdout_events(job, batch->priv->send_all_stdout_events);
-
-		
-		if (batch->priv->main_loop)
-			g_main_loop_unref(batch->priv->main_loop);
-		batch->priv->main_loop = g_main_loop_new(main_context, FALSE);
-
-		// hook up all signals
-		gulong sig1 = g_signal_connect_swapped(job, "stdout-event", G_CALLBACK(batch_process_stdout_event), batch);
-		gulong sig2 = g_signal_connect_swapped(job, "stderr-event", G_CALLBACK(batch_process_stderr_event), batch);
-		gulong sig3 = g_signal_connect(job, "finished-event", G_CALLBACK(batch_process_finished_event), batch);
-		
-		// start job
-		xmi_msim_job_start(job, &error);
-
-		if (error != NULL) {
-			g_signal_handler_disconnect(job, sig1);
-			g_signal_handler_disconnect(job, sig2);
-			g_signal_handler_disconnect(job, sig3);
-			batch->priv->running = FALSE;
-			g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
-			batch->priv->finished = TRUE;
-			XMI_OBJECT_UNREF(job);
-			g_task_return_pointer(task, g_strdup(error->message), g_free);
-			g_clear_error(&error);
-			g_main_context_pop_thread_default(main_context);
-			g_main_context_unref(main_context);
-			return;
-		}
-
-		// make this the active job -> mutex??
-		batch->priv->active_job = XMI_OBJECT_REF(job);
-		g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, batch->priv->active_job);
-		XMI_OBJECT_UNREF(job);
-
-		// start blocking
-		g_main_loop_run(batch->priv->main_loop);
-
-		// handler_disconnect signal handlers
-		g_signal_handler_disconnect(job, sig1);
-		g_signal_handler_disconnect(job, sig2);
-		g_signal_handler_disconnect(job, sig3);
-
-		// check job status!
-		if (!xmi_msim_job_was_successful(job)) {
-			batch->priv->running = FALSE;
-			g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
-			batch->priv->paused = FALSE;
-			batch->priv->finished = TRUE;
-			g_clear_object(&batch->priv->active_job);
-			g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, NULL);
-
-			if (batch->priv->last_finished_message)
-				g_task_return_pointer(task, g_strdup_printf("Job finished with error %s", batch->priv->last_finished_message), g_free);
-			else
-				g_task_return_pointer(task, g_strdup("Job finished with an unknown error"), g_free);
-			g_main_context_pop_thread_default(main_context);
-			g_main_context_unref(main_context);
-			return;
-		}
-		double progress = (double) (job_i + 1)/ n_jobs;
-		g_signal_emit(batch, signals[PROGRESS_EVENT], 0, progress);
-		g_clear_object(&batch->priv->active_job);
+	if (priv->killed) {
+		// stop() came between two jobs
+		batch_finish(batch, FALSE, g_strdup("Batch was stopped"), priv->next_job > 0);
+		return;
 	}
 
-	// we are done!
-	g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, NULL);
-	batch->priv->running = FALSE;
-	g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
-	batch->priv->finished = TRUE;
-	batch->priv->successful = TRUE;
-	g_task_return_pointer(task, g_strdup("Batch has been terminated successfully"), g_free);
-	g_main_context_pop_thread_default(main_context);
-	g_main_context_unref(main_context);
+	if (priv->next_job >= priv->n_jobs) {
+		// we are done!
+		batch_finish(batch, TRUE, g_strdup("Batch has been terminated successfully"), TRUE);
+		return;
+	}
+
+	GError *error = NULL;
+	XmiMsimJob *job = XMI_MSIM_BATCH_ABSTRACT_GET_CLASS(batch)->get_job(batch, priv->next_job, &error);
+	if (job == NULL) {
+		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be created"), FALSE);
+		g_clear_error(&error);
+		return;
+	}
+	g_clear_error(&error);
+
+	xmi_msim_job_send_all_stdout_events(job, priv->send_all_stdout_events);
+
+	// hook up all signals
+	priv->job_stdout_handler = g_signal_connect_swapped(job, "stdout-event", G_CALLBACK(batch_process_stdout_event), batch);
+	priv->job_stderr_handler = g_signal_connect_swapped(job, "stderr-event", G_CALLBACK(batch_process_stderr_event), batch);
+	priv->job_finished_handler = g_signal_connect(job, "finished-event", G_CALLBACK(batch_process_finished_event), batch);
+
+	// start job: it reports back to the main context that is the thread default one right now
+	if (!xmi_msim_job_start(job, &error)) {
+		g_signal_handler_disconnect(job, priv->job_stdout_handler);
+		g_signal_handler_disconnect(job, priv->job_stderr_handler);
+		g_signal_handler_disconnect(job, priv->job_finished_handler);
+		XMI_OBJECT_UNREF(job);
+		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be started"), FALSE);
+		g_clear_error(&error);
+		return;
+	}
+
+	// make this the active job
+	priv->active_job = job;
+	g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, priv->active_job);
 }
 
 gboolean xmi_msim_batch_abstract_start(XmiMsimBatchAbstract *batch, GError **error) {
@@ -488,9 +494,30 @@ gboolean xmi_msim_batch_abstract_start(XmiMsimBatchAbstract *batch, GError **err
 		return FALSE;
 	}
 
-	GTask *task = g_task_new(batch, NULL, (GAsyncReadyCallback) batch_finished_cb, NULL);
-	g_task_run_in_thread(task, (GTaskThreadFunc) batch_thread);
-	XMI_OBJECT_UNREF(task);
+	if (batch->priv->running) {
+		g_set_error_literal(error, XMI_MSIM_BATCH_ERROR, XMI_MSIM_BATCH_ERROR_UNAVAILABLE, "this batch is running already");
+		return FALSE;
+	}
+
+	if (batch->priv->context)
+		g_main_context_unref(batch->priv->context);
+	batch->priv->context = g_main_context_ref_thread_default();
+
+	batch->priv->n_jobs = XMI_MSIM_BATCH_ABSTRACT_GET_CLASS(batch)->get_number_of_jobs(batch);
+	batch->priv->next_job = 0;
+
+	if (batch->priv->n_jobs == 0) {
+		batch->priv->finished = TRUE;
+		batch_schedule_finished_event(batch, FALSE, g_strdup("Batch could not be started as number of jobs is 0"));
+		return TRUE;
+	}
+
+	// keeps the batch alive until it has finished
+	g_object_ref(batch);
+	batch->priv->running = TRUE;
+	g_object_notify_by_pspec(G_OBJECT(batch), abstract_props[PROP_ABSTRACT_RUNNING]);
+
+	batch_start_next_job(batch);
 
 	return TRUE;
 }
@@ -514,11 +541,24 @@ gboolean xmi_msim_batch_abstract_stop(XmiMsimBatchAbstract *batch, GError **erro
 	if (batch->priv->killed) {
 		return TRUE;
 	}
-	XmiMsimJob *active_job = XMI_OBJECT_REF(batch->priv->active_job);
+
+	if (batch->priv->active_job != NULL) {
+		GError *stop_error = NULL;
+		XmiMsimJob *active_job = XMI_OBJECT_REF(batch->priv->active_job);
+		gboolean rv = xmi_msim_job_stop(active_job, &stop_error);
+		XMI_OBJECT_UNREF(active_job);
+		if (!rv && g_error_matches(stop_error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_UNAVAILABLE)) {
+			// the job is over already: the batch will not start another one
+			g_clear_error(&stop_error);
+		}
+		else if (!rv) {
+			g_propagate_error(error, stop_error);
+			return FALSE;
+		}
+	}
+	// without an active job the batch stops before it starts the next one
 	batch->priv->killed = TRUE;
-	gboolean rv = xmi_msim_job_stop(active_job, error);
-	XMI_OBJECT_UNREF(active_job);
-	return rv;
+	return TRUE;
 }
 
 gboolean xmi_msim_batch_abstract_is_valid_object(XmiMsimBatchAbstract *batch) {
@@ -563,6 +603,10 @@ gboolean xmi_msim_batch_abstract_suspend(XmiMsimBatchAbstract *batch, GError **e
 		return FALSE;	
 	
 	}
+	if (batch->priv->active_job == NULL) {
+		g_set_error_literal(error, XMI_MSIM_BATCH_ERROR, XMI_MSIM_BATCH_ERROR_UNAVAILABLE, "batch has no active job");
+		return FALSE;
+	}
 	XmiMsimJob *active_job = XMI_OBJECT_REF(batch->priv->active_job);
 	batch->priv->paused = xmi_msim_job_suspend(active_job, error);
 	XMI_OBJECT_UNREF(active_job);
@@ -589,6 +633,10 @@ gboolean xmi_msim_batch_abstract_resume(XmiMsimBatchAbstract *batch, GError **er
 		g_set_error_literal(error, XMI_MSIM_BATCH_ERROR, XMI_MSIM_BATCH_ERROR_UNAVAILABLE, "batch is not suspended");
 		return FALSE;	
 	
+	}
+	if (batch->priv->active_job == NULL) {
+		g_set_error_literal(error, XMI_MSIM_BATCH_ERROR, XMI_MSIM_BATCH_ERROR_UNAVAILABLE, "batch has no active job");
+		return FALSE;
 	}
 	XmiMsimJob *active_job = XMI_OBJECT_REF(batch->priv->active_job);
 	batch->priv->paused = !xmi_msim_job_resume(active_job, error);
