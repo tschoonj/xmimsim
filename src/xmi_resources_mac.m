@@ -25,6 +25,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <Foundation/Foundation.h>
 #include <Security/Security.h>
 #include <glib.h>
+#include <glib/gstdio.h>
+#include <time.h>
 
 char* xmi_application_get_resource_path(void) {
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
@@ -118,19 +120,35 @@ const char* xmi_resources_mac_get_user_downloads_dir(void) {
 	return global_user_downloads_dir;
 }
 
+/* The root certificates rarely change: export them again only when the file
+ * is missing, empty or more than a day old */
+#define XMI_SYSTEM_CA_FILE_MAX_AGE (24 * 60 * 60)
+
 char* xmi_resources_mac_get_system_ca_file(void) {
-	CFArrayRef anchors = NULL;
-	CFDataRef pem = NULL;
-
-	if (SecTrustCopyAnchorCertificates(&anchors) != errSecSuccess || anchors == NULL)
-		return NULL;
-	OSStatus status = SecItemExport(anchors, kSecFormatPEMSequence, kSecItemPemArmour, NULL, &pem);
-	CFRelease(anchors);
-	if (status != errSecSuccess || pem == NULL)
-		return NULL;
-
 	gchar *dir = g_build_filename(g_get_user_cache_dir(), "xmimsim", NULL);
 	gchar *file = g_build_filename(dir, "system-ca.pem", NULL);
+	GStatBuf st;
+
+	if (g_stat(file, &st) == 0 && st.st_size > 0 && time(NULL) - st.st_mtime < XMI_SYSTEM_CA_FILE_MAX_AGE) {
+		g_free(dir);
+		return file;
+	}
+
+	CFArrayRef anchors = NULL;
+	CFDataRef pem = NULL;
+	OSStatus status = SecTrustCopyAnchorCertificates(&anchors);
+	if (status == errSecSuccess && anchors != NULL) {
+		status = SecItemExport(anchors, kSecFormatPEMSequence, kSecItemPemArmour, NULL, &pem);
+		CFRelease(anchors);
+	}
+	if (status != errSecSuccess || pem == NULL) {
+		g_free(dir);
+		g_free(file);
+		return NULL;
+	}
+
+	/* g_file_set_contents() replaces the file atomically: processes doing
+	 * this at the same time cannot leave a partial file behind */
 	g_mkdir_with_parents(dir, 0755);
 	g_free(dir);
 	gboolean ok = g_file_set_contents(file, (const gchar *) CFDataGetBytePtr(pem), CFDataGetLength(pem), NULL);
