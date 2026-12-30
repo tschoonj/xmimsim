@@ -416,6 +416,9 @@ static void batch_process_finished_event(XmiMsimJob *job, gboolean success, gcha
 	g_signal_handler_disconnect(job, batch->priv->job_stderr_handler);
 	g_signal_handler_disconnect(job, batch->priv->job_finished_handler);
 
+	// a job that finished cannot be suspended any more
+	batch->priv->paused = FALSE;
+
 	// check job status!
 	if (!xmi_msim_job_was_successful(job)) {
 		batch_finish(batch, FALSE, g_strdup_printf("Job finished with error %s", batch->priv->last_finished_message), TRUE);
@@ -447,7 +450,7 @@ static void batch_start_next_job(XmiMsimBatchAbstract *batch) {
 	GError *error = NULL;
 	XmiMsimJob *job = XMI_MSIM_BATCH_ABSTRACT_GET_CLASS(batch)->get_job(batch, priv->next_job, &error);
 	if (job == NULL) {
-		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be created"), FALSE);
+		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be created"), priv->next_job > 0);
 		g_clear_error(&error);
 		return;
 	}
@@ -466,7 +469,7 @@ static void batch_start_next_job(XmiMsimBatchAbstract *batch) {
 		g_signal_handler_disconnect(job, priv->job_stderr_handler);
 		g_signal_handler_disconnect(job, priv->job_finished_handler);
 		XMI_OBJECT_UNREF(job);
-		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be started"), FALSE);
+		batch_finish(batch, FALSE, g_strdup(error != NULL ? error->message : "Job could not be started"), priv->next_job > 0);
 		g_clear_error(&error);
 		return;
 	}
@@ -476,6 +479,24 @@ static void batch_start_next_job(XmiMsimBatchAbstract *batch) {
 	g_signal_emit(batch, signals[ACTIVE_JOB_CHANGED], 0, priv->active_job);
 }
 
+/**
+ * xmi_msim_batch_abstract_start:
+ * @batch: an instance of XmiMsim.BatchAbstract
+ * @error: return location for a GError, or NULL
+ *
+ * Starts the batch: its jobs run one after the other, the next one when the previous
+ * one has finished successfully.
+ *
+ * The batch reports through its signals from the main context that is the thread default
+ * one when this function is called (the global default context in a program with a
+ * single main loop), never from another thread. That context must keep being iterated
+ * until #XmiMsimBatchAbstract::finished-event has been emitted, and all the other methods
+ * of the batch must be called from the same thread. When this function returns,
+ * #XmiMsimBatchAbstract:running is set and the first job has been started (or has failed
+ * to start, which ends the batch). The batch keeps itself alive until it has finished.
+ *
+ * Returns: %TRUE if the batch was started, %FALSE otherwise
+ */
 gboolean xmi_msim_batch_abstract_start(XmiMsimBatchAbstract *batch, GError **error) {
 	if (!XMI_MSIM_IS_BATCH_ABSTRACT(batch)) {
 		g_set_error_literal(error, XMI_MSIM_BATCH_ERROR, XMI_MSIM_BATCH_ERROR_INVALID_INPUT, "batch must be an instance of XmiMsimBatchAbstract");
@@ -542,13 +563,18 @@ gboolean xmi_msim_batch_abstract_stop(XmiMsimBatchAbstract *batch, GError **erro
 		return TRUE;
 	}
 
+	// recorded first: whatever happens to the job (it may have exited already and
+	// refuse the signal, on Windows TerminateProcess fails then), the batch does
+	// not start another one
+	batch->priv->killed = TRUE;
+
 	if (batch->priv->active_job != NULL) {
 		GError *stop_error = NULL;
 		XmiMsimJob *active_job = XMI_OBJECT_REF(batch->priv->active_job);
 		gboolean rv = xmi_msim_job_stop(active_job, &stop_error);
 		XMI_OBJECT_UNREF(active_job);
 		if (!rv && g_error_matches(stop_error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_UNAVAILABLE)) {
-			// the job is over already: the batch will not start another one
+			// the job is over already
 			g_clear_error(&stop_error);
 		}
 		else if (!rv) {
@@ -557,7 +583,6 @@ gboolean xmi_msim_batch_abstract_stop(XmiMsimBatchAbstract *batch, GError **erro
 		}
 	}
 	// without an active job the batch stops before it starts the next one
-	batch->priv->killed = TRUE;
 	return TRUE;
 }
 
