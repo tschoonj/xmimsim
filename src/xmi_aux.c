@@ -75,16 +75,14 @@ int *xmi_sort_idl_int(int *array,int n_elements) {
 struct compoundData *xmi_layer2compoundData(xmi_layer *xl) {
 	struct compoundData *rv;
 
-	rv = (struct compoundData *) g_malloc(sizeof(struct compoundData));
+	rv = (struct compoundData *) g_malloc0(sizeof(struct compoundData));
 
 	if (xl != NULL) {
 		rv->nElements = xl->n_elements;
 		rv->Elements = (int *) xmi_memdup(xl->Z, sizeof(int)*xl->n_elements);
 		rv->massFractions= (double *) xmi_memdup(xl->weight, sizeof(double)*xl->n_elements);
-		rv->nAtoms = (double *) g_malloc(sizeof(int));
-	}
-	else {
-		rv->nElements = 0;
+		// one entry per element, as in xraylib
+		rv->nAtoms = (double *) g_malloc0(sizeof(double)*xl->n_elements);
 	}
 	return rv;
 }

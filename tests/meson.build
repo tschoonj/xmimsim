@@ -43,6 +43,7 @@ tests = {
   'test-write-xmsi': {},
   'test-write-xmso': {},
   'test-write-xmsa': {},
+  'test-malformed-input': {},
   'test-xmso2csv': {'depends': [tool_exes['xmso2csv']]},
   'test-xmso2htm': {'depends': [tool_exes['xmso2htm']]},
   'test-xmso2spe': {'depends': [tool_exes['xmso2spe']]},

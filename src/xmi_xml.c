@@ -168,7 +168,6 @@ static int xmi_read_output_spectrum(xmlDocPtr doc, xmlNodePtr spectrumPtr, xmi_o
 	xmlNodePtr channelPtr, countsPtr;
 	int n_interactions_loc, interaction_loc;
 	xmlChar *txt;
-	xmlAttrPtr attr;
 	int i;
 	int nchannels;
 
@@ -178,6 +177,11 @@ static int xmi_read_output_spectrum(xmlDocPtr doc, xmlNodePtr spectrumPtr, xmi_o
 	if (nchannels < 1 ) {
 		fprintf(stderr,"xmi_read_output_spectrum: spectrum contains no channels\n");
 		g_set_error_literal(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "spectrum contains no channels");
+		return 0;
+	}
+	if (nchannels != output->input->detector->nchannels) {
+		fprintf(stderr,"xmi_read_output_spectrum: spectrum contains %d channels, the detector has %d\n", nchannels, output->input->detector->nchannels);
+		g_set_error(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "spectrum contains %d channels, the detector has %d", nchannels, output->input->detector->nchannels);
 		return 0;
 	}
 
@@ -205,14 +209,31 @@ static int xmi_read_output_spectrum(xmlDocPtr doc, xmlNodePtr spectrumPtr, xmi_o
 			interaction_loc = 0;
 			while (countsPtr != NULL) {
 				if (!xmlStrcmp(countsPtr->name,(const xmlChar *) "counts")) {
-					attr = countsPtr->properties;
-					txt = xmlNodeGetContent(attr->children);
-					interaction_loc = (int) strtol((char *) txt, NULL, 10);
+					char *endptr;
+					long interaction_number;
+
+					txt = xmlGetProp(countsPtr, (const xmlChar *) "interaction_number");
+					if (txt == NULL) {
+						fprintf(stderr,"xmi_read_output_spectrum: counts without interaction_number\n");
+						g_set_error_literal(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "counts without interaction_number");
+						return 0;
+					}
+					interaction_number = strtol((char *) txt, &endptr, 10);
+					// the number is used as an index below
+					if (endptr == (char *) txt || *endptr != '\0' || interaction_number < 0 || interaction_number > output->ninteractions) {
+						fprintf(stderr,"xmi_read_output_spectrum: invalid interaction_number %s\n", (char *) txt);
+						g_set_error(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "invalid interaction_number %s: must be between 0 and %d", (char *) txt, output->ninteractions);
+						xmlFree(txt);
+						return 0;
+					}
 					xmlFree(txt);
+					interaction_loc = (int) interaction_number;
 					txt = xmlNodeGetContent(countsPtr->children);
-					if (sscanf((const char*) txt, "%lg", &(channels_loc[interaction_loc][channel_loc])) !=1) {
+					if (txt == NULL || sscanf((const char*) txt, "%lg", &(channels_loc[interaction_loc][channel_loc])) !=1) {
 						fprintf(stderr,"xmi_read_output_spectrum: could not read counts\n");
 						g_set_error_literal(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "could not read counts");
+						if (txt != NULL)
+							xmlFree(txt);
 						return 0;
 					}
 					xmlFree(txt);
@@ -1469,7 +1490,7 @@ gboolean xmi_write_output_xml_body(xmlDocPtr doc, xmlNodePtr subroot, xmi_output
 		}
 	}
 
-	xmlNewChild(subroot, NULL, BAD_CAST "inputfile", BAD_CAST output->inputfile);
+	xmlNewTextChild(subroot, NULL, BAD_CAST "inputfile", BAD_CAST output->inputfile);
 
 	//spectrum convoluted
 	nodePtr1 = xmlNewChild(subroot, NULL, BAD_CAST "spectrum_conv", NULL);
@@ -1683,11 +1704,11 @@ int xmi_write_input_xml_body(xmlDocPtr doc, xmlNodePtr subroot, xmi_input *input
 	//general
 	nodePtr1 = xmlNewChild(subroot, NULL, BAD_CAST "general", NULL);
 	xmi_new_prop_printf(nodePtr1, BAD_CAST "version", "%s", VERSION);
-	xmlNewChild(nodePtr1, NULL, BAD_CAST "outputfile", BAD_CAST input->general->outputfile);
+	xmlNewTextChild(nodePtr1, NULL, BAD_CAST "outputfile", BAD_CAST input->general->outputfile);
 	xmi_new_child_printf(nodePtr1, BAD_CAST "n_photons_interval", "%li", input->general->n_photons_interval);
 	xmi_new_child_printf(nodePtr1, BAD_CAST "n_photons_line", "%li", input->general->n_photons_line);
 	xmi_new_child_printf(nodePtr1, BAD_CAST "n_interactions_trajectory", "%i", input->general->n_interactions_trajectory);
-	xmlNewChild(nodePtr1, NULL, BAD_CAST "comments", BAD_CAST input->general->comments);
+	xmlNewTextChild(nodePtr1, NULL, BAD_CAST "comments", BAD_CAST input->general->comments);
 
 	//composition
 	nodePtr1 = xmlNewChild(subroot, NULL, BAD_CAST "composition", NULL);
@@ -1920,7 +1941,7 @@ double *channels, double maximum2, GError **error) {
 	// start plot graphic
 	nodePtr1 = xmlNewChild(subroot, NULL, BAD_CAST "graphic", NULL);
 	nodePtr2 = xmlNewChild(nodePtr1, NULL, BAD_CAST "id", NULL);
-	xmlNewChild(nodePtr2, NULL, BAD_CAST "name", BAD_CAST name);
+	xmlNewTextChild(nodePtr2, NULL, BAD_CAST "name", BAD_CAST name);
 	xmi_new_child_printf(nodePtr2, BAD_CAST "interaction", "%i", interaction);
 
         //create box
@@ -2401,6 +2422,11 @@ xmi_archive* xmi_archive_read_from_xml_file(const char *xmsafile, GError **error
 				return NULL;
 			}
 			xmlFree(txt);
+			if (data->nsteps < 0) {
+				g_set_error(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "invalid nsteps %d", data->nsteps);
+				xmi_archive_unref(ar);
+				return NULL;
+			}
 		}
 		else if (!xmlStrncmp(subroot->name,(const xmlChar *) "xpath", 5)) {
 			txt = xmlNodeGetContent(subroot->children);
@@ -2431,13 +2457,31 @@ xmi_archive* xmi_archive_read_from_xml_file(const char *xmsafile, GError **error
 			// first time we get here, we need to create the GPtrArray
 			if (ar->output == NULL) {
 				guint i;
+				// the file has to contain a result for every step: do not allocate more than that
+				guint n_results = 0;
+				xmlNodePtr resultPtr;
+				for (resultPtr = subroot ; resultPtr != NULL ; resultPtr = xmlNextElementSibling(resultPtr)) {
+					if (!xmlStrcmp(resultPtr->name, (const xmlChar *) "xmimsim-results"))
+						n_results++;
+				}
+				guint64 total = 1;
+				for (i = 0 ; i < ar->single_data->len ; i++) {
+					xmi_batch_single_data *data = g_ptr_array_index(ar->single_data, i);
+					total *= (guint64) data->nsteps + 1;
+					if (total > n_results) {
+						g_set_error_literal(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, "nfiles/nsteps mismatch");
+						xmlFreeDoc(doc);
+						xmi_archive_unref(ar);
+						return NULL;
+					}
+				}
 				ar->dims = g_array_sized_new(FALSE, TRUE, sizeof(int), ar->single_data->len);
 				for (i = 0 ; i < ar->single_data->len ; i++) {
 					xmi_batch_single_data *data = g_ptr_array_index(ar->single_data, i);
 					int dim = data->nsteps + 1;
-					len *= dim;
 					g_array_append_val(ar->dims, dim);
 				}
+				len = (guint) total;
 				ar->output = g_ptr_array_new_full(len, (GDestroyNotify) xmi_output_free);
 				g_ptr_array_set_size(ar->output, len);
 			}
@@ -2449,8 +2493,31 @@ xmi_archive* xmi_archive_read_from_xml_file(const char *xmsafile, GError **error
 				return NULL;
 			}
 			output->outputfile = g_strdup(output->input->general->outputfile);
-			gint offset = xmi_row_major_array_get_offset(ar->dims, steps);
-			g_assert(offset >= 0);
+			// the steps come from the file
+			const gchar *step_error = NULL;
+			gint offset = -1;
+			guint step_dim;
+			for (step_dim = 0 ; step_dim < steps->len ; step_dim++) {
+				int step = g_array_index(steps, int, step_dim);
+				if (step < 0 || step >= g_array_index(ar->dims, int, step_dim))
+					break;
+			}
+			if (step_dim < steps->len) {
+				step_error = "step of xmimsim-results out of range";
+			}
+			else {
+				offset = xmi_row_major_array_get_offset(ar->dims, steps);
+				if (g_ptr_array_index(ar->output, offset) != NULL)
+					step_error = "multiple xmimsim-results for the same step";
+			}
+			if (step_error != NULL) {
+				g_set_error_literal(error, XMI_MSIM_ERROR, XMI_MSIM_ERROR_XML, step_error);
+				g_array_unref(steps);
+				xmi_output_free(output);
+				xmlFreeDoc(doc);
+				xmi_archive_unref(ar);
+				return NULL;
+			}
 			g_ptr_array_index(ar->output, offset) = output;
 			g_array_unref(steps);
 			//fix links
@@ -2582,7 +2649,7 @@ static xmlNodePtr xmi_new_child_printf(xmlNodePtr nodePtr, const xmlChar *node_n
 		va_start(args, message_format);
 		msg = g_strdup_vprintf(message_format, args);
 		va_end(args);
-		rv = xmlNewChild(nodePtr, NULL, node_name, BAD_CAST msg);
+		rv = xmlNewTextChild(nodePtr, NULL, node_name, BAD_CAST msg);
 		g_free(msg);
 	}
 	return rv;
@@ -2599,7 +2666,7 @@ static xmlNodePtr xmi_new_child_with_index_printf(xmlNodePtr nodePtr, const xmlC
 		va_start(args, message_format);
 		msg = g_strdup_vprintf(message_format, args);
 		va_end(args);
-		rv = xmlNewChild(nodePtr, NULL, BAD_CAST node_name_full, BAD_CAST msg);
+		rv = xmlNewTextChild(nodePtr, NULL, BAD_CAST node_name_full, BAD_CAST msg);
 		g_free(msg);
 	}
 	g_free(node_name_full);

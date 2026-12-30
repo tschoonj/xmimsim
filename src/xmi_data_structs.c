@@ -412,6 +412,8 @@ xmi_composition* xmi_composition_new(int n_layers, xmi_layer *layers, int refere
 	}
 	else if ((n_layers == 0 && layers != NULL) || (n_layers > 0 && layers == NULL)) {
 		g_warning("xmi_composition_new: n_layers and layers inconsistency");
+		if (layers == NULL)
+			return NULL;
 	}
 	xmi_composition *rv = g_malloc0(sizeof(xmi_composition));
 	rv->n_layers = n_layers;
