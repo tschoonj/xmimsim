@@ -98,6 +98,11 @@ int xmi_solid_angle_calculation_metal(xmi_inputFPtr inputFPtr, xmi_solid_angle *
 int xmi_solid_angle_calculation_f(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, char *input_string, xmi_main_options *xmo);
 
 #ifndef __GI_SCANNER__
+// solid angle of the detector disk (radius a, optional conical collimator with aperture radius c < a at height H) at distance r and elevation theta from its centre
+double xmi_solid_angle_exact(double a, double c, double H, int collimator_present, double r, double theta);
+#endif
+
+#ifndef __GI_SCANNER__
 #ifdef HAVE_JSONGLIB
 SoupSession* xmi_soup_session_new(const gchar *user_agent);
 #endif

@@ -151,8 +151,6 @@ void free_spe_data(struct spe_data *sd) {
 	return;
 }
 
-extern long hits_per_single;
-
 double CS_Total_Layer(xmi_layer *layer, double E) {
 	int i;
 	double rv = 0.0;
@@ -211,9 +209,6 @@ xmi_output* run_main_input(xmi_input *input, char *data_file) {
 
 	// start random number acquisition
 	g_assert(xmi_start_random_acquisition() == 1);
-
-	// reduce hits_per_single to shorten calculation time
-	hits_per_single = 1000;
 
 	// run the actual calculation
 	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
