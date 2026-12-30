@@ -278,17 +278,17 @@ int main(int argc, char **argv) {
 		xmi_input_free(override);
 	}
 
-	if (excitation_file) {
-		override = xmi_input_read_from_xml_file(excitation_file, &error);
-		if (override == 0) {
-			g_fprintf(stderr, "Override excitation file %s could not be parsed: %s\n", excitation_file, error->message);
+	if (detector_file) {
+		override = xmi_input_read_from_xml_file(detector_file, &error);
+		if (override == NULL) {
+			g_fprintf(stderr, "Override detector file %s could not be parsed: %s\n", detector_file, error->message);
 			return 1;
 		}
 		else if (options->verbose) {
-			g_fprintf(stderr, "Override excitation file %s successfully parsed\n", excitation_file);
+			g_fprintf(stderr, "Override detector file %s successfully parsed\n", detector_file);
 		}
-		xmi_excitation_free(xi->excitation);
-		xmi_excitation_copy(override->excitation, &xi->excitation);
+		xmi_detector_free(xi->detector);
+		xmi_detector_copy(override->detector, &xi->detector);
 		xmi_input_free(override);
 	}
 
@@ -544,7 +544,8 @@ int main(int argc, char **argv) {
 
 	if (use_rayleigh_normalization && xp->scatter_energy > 0.0 && xp->scatter_intensity > 0.0) {
 		rayleigh_channel = (int) ((xp->scatter_energy - xi->detector->zero)/xi->detector->gain);
-		if (rayleigh_channel > xi->detector->nchannels) {
+		// the channel is used as an index into the simulated spectrum below
+		if (rayleigh_channel < 0 || rayleigh_channel >= xi->detector->nchannels) {
 			g_fprintf(stderr,"Channel of excitation energy is not included in spectrum from pymca\n");
 			return 1;
 		}
@@ -601,7 +602,7 @@ int main(int argc, char **argv) {
 
 		if (i++ > XMI_PYMCA_MAX_ITERATIONS) {
 			g_fprintf(stderr,"No convergence after %i iterations... Fatal error\n",i);
-			return 0;
+			return 1;
 		}
 #if DEBUG == 1
 		sprintf(tempFile, "xmimsim-pymca_debug_%i.xmsi",i);

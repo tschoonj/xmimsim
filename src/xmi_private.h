@@ -31,12 +31,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <libxml/parser.h>
 
 /* Options for reading XMI-MSIM files. Since libxml2 2.14 the parser only
- * decompresses input when asked to, and XMSA archives are gzip-compressed. */
+ * decompresses input when asked to, and XMSA archives are gzip-compressed.
+ * The DTD comes from the local XML catalog: files must never make the parser
+ * fetch anything from the network. */
 #ifndef __GI_SCANNER__
 #if LIBXML_VERSION >= 21400
-#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR | XML_PARSE_UNZIP)
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR | XML_PARSE_NONET | XML_PARSE_UNZIP)
 #else
-#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR)
+#define XMI_XML_PARSE_OPTIONS (XML_PARSE_DTDVALID | XML_PARSE_NOBLANKS | XML_PARSE_DTDATTR | XML_PARSE_NONET)
 #endif
 #endif
 
