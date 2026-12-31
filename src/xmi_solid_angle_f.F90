@@ -423,7 +423,7 @@ BIND(C,NAME='xmi_solid_angle_exact') RESULT(rv)
         REAL (C_DOUBLE), VALUE, INTENT(IN) :: a, c, H, r, theta
         INTEGER (C_INT), VALUE, INTENT(IN) :: collimator_present
         REAL (C_DOUBLE) :: rv
-        REAL (C_DOUBLE) :: rho, z, zh, D, R2, t, hc, a1, a2
+        REAL (C_DOUBLE) :: rho, z, zh, D, R2, t, hc, a1, a2, dm, dp, at, dt
 
         rv = 0.0_C_DOUBLE
         rho = r*COS(theta)
@@ -432,13 +432,13 @@ BIND(C,NAME='xmi_solid_angle_exact') RESULT(rv)
         IF (z .LE. 0.0_C_DOUBLE) RETURN
 
         IF (collimator_present == 0_C_INT) THEN
-                rv = xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI)
+                rv = MAX(xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI), 0.0_C_DOUBLE)
                 RETURN
         ELSEIF (z .LE. H) THEN
                 !inside the collimator the wall does not block the detector,
                 !outside it the wall blocks everything
                 IF (rho .LE. a-(a-c)*z/H) &
-                        rv = xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI)
+                        rv = MAX(xmi_solid_angle_arc(a, rho, a-rho, z, 0.0_C_DOUBLE, M_PI), 0.0_C_DOUBLE)
                 RETURN
         ENDIF
 
@@ -456,15 +456,24 @@ BIND(C,NAME='xmi_solid_angle_exact') RESULT(rv)
         ELSEIF (D .LE. a-R2) THEN
                 rv = xmi_solid_angle_arc(R2, D+rho, z*(c-rho)/zh, z, 0.0_C_DOUBLE, M_PI)
         ELSE
-                !lens: t is the distance from the origin to the common chord,
-                !using D-R2 = (rho*H-c*z)/zh and D+R2 = (rho*H+c*z)/zh
-                t = (a*a+(rho*H-c*z)*(rho*H+c*z)/(zh*zh))/(2.0_C_DOUBLE*D)
-                hc = SQRT(MAX(a*a-t*t, 0.0_C_DOUBLE))
+                !lens: t is the distance from the origin to the common chord and
+                !hc its half length. The two arcs of the boundary nearly cancel
+                !for a small lens far from the detector, so the angles have to be
+                !accurate: a-t and D-t are written as products of differences
+                dm = (rho*H-c*z)/zh
+                dp = (rho*H+c*z)/zh
+                at = (a-dm)*(dp-a)/(2.0_C_DOUBLE*D)
+                t = a-at
+                hc = SQRT(MAX(at*(2.0_C_DOUBLE*a-at), 0.0_C_DOUBLE))
+                dt = ((D-a)*(D+a)+R2*R2)/(2.0_C_DOUBLE*D)
                 a1 = ATAN2(hc, t)
-                a2 = ATAN2(hc, D-t)
+                a2 = ATAN2(hc, dt)
                 rv = xmi_solid_angle_arc(a, rho, a-rho, z, M_PI-a1, M_PI) + &
                 xmi_solid_angle_arc(R2, D+rho, z*(c-rho)/zh, z, 0.0_C_DOUBLE, a2)
         ENDIF
+
+        !a sliver of a lens can come out a few 1E-17 below zero
+        rv = MAX(rv, 0.0_C_DOUBLE)
 ENDFUNCTION xmi_solid_angle_exact
 
 FUNCTION xmi_get_solid_angle(solid_angles, inputF, detector_solid_angle,&
