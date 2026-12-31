@@ -21,7 +21,11 @@ libxmimsim_test_dep = declare_dependency(
   dependencies: [libxmimsim_dep, glib_dep, gio_dep, xml2_dep, xslt_dep, xraylib_dep],
 )
 
+# stands in for xmimsim in the job and batch tests
+test_helper_exe = executable('xmimsim-test-helper', 'xmimsim-test-helper.c')
+
 test_env = environment()
+test_env.set('XMIMSIM_TEST_HELPER', test_helper_exe.full_path())
 test_env.set('ABS_TOP_SRCDIR', meson.project_source_root())
 test_env.set('HDF5_DATA_DIR', meson.current_build_dir())
 test_env.set('XMIMSIM_EXEC', xmimsim_exe.full_path())
@@ -61,6 +65,7 @@ tests = {
   ]},
   'test-gobject': {},
   'test-job': {'depends': [xmimsim_exe], 'timeout': 1800},
+  'test-job-lifecycle': {'depends': [test_helper_exe]},
   'test-batch': {'depends': [xmimsim_exe, tool_exes['xmimsim-db']], 'timeout': 3600,
                  'c_args': ['-DHDF5_DATA_DIR="@0@"'.format(meson.current_build_dir())]},
 }

@@ -92,9 +92,13 @@ struct _XmiMsimJob {
 	GDataInputStream *stdout_input_stream;
 	GDataInputStream *stderr_input_stream;
 	GCancellable *cancellable;
-	guint child_watch_id;
-	guint stdout_watch_id;
-	guint stderr_watch_id;
+	// everything of this job (child watch, pipe reads, timeouts) is dispatched in the context that was the thread default when it was started
+	GMainContext *context;
+	GSource *drain_timeout_source;
+	gboolean child_exited;
+	gint child_status;
+	// number of pipes (stdout, stderr) that have not been read until the end
+	guint pending_streams;
 	gchar *executable;
 	gchar *xmsi_file;
 	xmi_main_options *options;
@@ -131,12 +135,8 @@ gboolean xmi_msim_job_kill(XmiMsimJob *job, GError **error) {
 	}
 	job->do_not_emit = TRUE;
 
-	if (xmi_msim_job_is_running(job) == TRUE) {
-		g_source_remove(job->child_watch_id);
-		g_source_remove(job->stdout_watch_id);
-		g_source_remove(job->stderr_watch_id);
-	}
-
+	// the child watch stays in place: it reaps the process, releases the
+	// handle and frees up current_job, it just emits nothing
 	return xmi_msim_job_stop(job, error);
 }
 
@@ -163,6 +163,12 @@ gboolean xmi_msim_job_stop(XmiMsimJob *job, GError **error) {
 	if (xmi_msim_job_is_running(job) == FALSE) {
 		g_set_error_literal(error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_UNAVAILABLE, "job is not running");
 		return FALSE;	
+	}
+
+	// once the process has exited its pid belongs to the past and must not be
+	// signalled; the job is ending as asked, as soon as its output has been read
+	if (job->child_exited) {
+		return TRUE;
 	}
 
 	if (job->killed) {
@@ -222,7 +228,7 @@ gboolean xmi_msim_job_suspend(XmiMsimJob *job, GError **error) {
 	}
 
 	// check if still running
-	if (xmi_msim_job_is_running(job) == FALSE) {
+	if (xmi_msim_job_is_running(job) == FALSE || job->child_exited) {
 		g_set_error_literal(error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_UNAVAILABLE, "job is not running");
 		return FALSE;	
 	}
@@ -276,7 +282,7 @@ gboolean xmi_msim_job_resume(XmiMsimJob *job, GError **error) {
 	}
 
 	// check if still running
-	if (xmi_msim_job_is_running(job) == FALSE) {
+	if (xmi_msim_job_is_running(job) == FALSE || job->child_exited) {
 		g_set_error_literal(error, XMI_MSIM_JOB_ERROR, XMI_MSIM_JOB_ERROR_UNAVAILABLE, "job is not running");
 		return FALSE;	
 	}
@@ -317,10 +323,12 @@ static void xmi_msim_job_dispose(GObject *gobject) {
 static void xmi_msim_job_finalize(GObject *gobject) {
 	g_debug("Entering xmi_msim_job_finalize");
 	XmiMsimJob *job = XMI_MSIM_JOB(gobject);
-	
-	xmi_msim_job_kill(job, NULL);
 
-	g_ptr_array_free(job->argv, TRUE);
+	// the child watch, the pipe reads and the drain timeout all hold a
+	// reference: a job that is running cannot get here
+
+	if (job->argv)
+		g_ptr_array_free(job->argv, TRUE);
 	g_free(job->executable);
 	g_free(job->xmsi_file);
 	xmi_main_options_free(job->options);
@@ -331,6 +339,8 @@ static void xmi_msim_job_finalize(GObject *gobject) {
 
 	g_free(job->xmso_file);
 	g_object_unref(job->cancellable);
+	if (job->context)
+		g_main_context_unref(job->context);
 
 	if (job->stdout_input_stream) {
 		GInputStream *base_stream = g_object_ref(g_filter_input_stream_get_base_stream(G_FILTER_INPUT_STREAM(job->stdout_input_stream)));
@@ -431,7 +441,7 @@ static void xmi_msim_job_get_property(GObject *object, guint prop_id, GValue *va
 			g_value_set_string(value, job->xmsi_file);
 			break;
 		case PROP_JOB_OPTIONS:
-			g_value_set_boxed(value, job->xmsi_file);
+			g_value_set_boxed(value, job->options);
 			break;
 		case PROP_JOB_SPE_CONV:
 			g_value_set_string(value, job->spe_conv);
@@ -671,22 +681,24 @@ XmiMsimJob* xmi_msim_job_new(
 		);
 }
 
-static void xmimsim_child_watcher_cb(GPid gpid, gint status, XmiMsimJob *job) {
-	// called when the child dies, either by natural causes or if it is killed
-	// either way, this function must finish with a signal being emitted
-	g_cancellable_cancel(job->cancellable);
-	job->killed = TRUE; // to ensure that the IO watcher gets deactivated
+static void job_try_finish(XmiMsimJob *job, gboolean forced) {
+	// the job is over when the process has exited and everything it wrote has
+	// been read, so that the finished event is the last one to be emitted
+	if (job->finished || !job->child_exited || (job->pending_streams > 0 && !forced))
+		return;
+
+	if (job->drain_timeout_source != NULL) {
+		// not g_source_remove(): it only looks in the global default context
+		g_source_destroy(job->drain_timeout_source);
+		g_source_unref(job->drain_timeout_source);
+		job->drain_timeout_source = NULL;
+	}
+
 	char *buffer;
 	gboolean success;
 	int pid = job->pid;
+	int status = job->child_status;
 	gchar *xmi_msim_executable = g_ptr_array_index(job->argv, 0);
-
-	g_spawn_close_pid(job->gpid);
-
-	// free up current_job
-	//G_LOCK(current_job);
-	current_job = NULL;
-	//G_UNLOCK(current_job);
 
 	//windows <-> unix issues here
 	//unix allows to obtain more info about the way the process was terminated, windows will just have the exit code (status)
@@ -729,6 +741,41 @@ static void xmimsim_child_watcher_cb(GPid gpid, gint status, XmiMsimJob *job) {
 	if (!job->do_not_emit) /* necessary to avoid blunt kills from emitting useless signals  */
 		g_signal_emit(job, signals[FINISHED_EVENT], 0, success, buffer);
 	g_free(buffer);
+}
+
+#define XMI_JOB_DRAIN_TIMEOUT_MS 2000
+
+static gboolean job_drain_timeout_cb(XmiMsimJob *job) {
+	// something else (a process that inherited the pipes) keeps them open
+	// (the source is destroyed by returning G_SOURCE_REMOVE)
+	g_source_unref(job->drain_timeout_source);
+	job->drain_timeout_source = NULL;
+	g_cancellable_cancel(job->cancellable);
+	job_try_finish(job, TRUE);
+	return G_SOURCE_REMOVE;
+}
+
+static void xmimsim_child_watcher_cb(GPid gpid, gint status, XmiMsimJob *job) {
+	// called when the child dies, either by natural causes or if it is killed
+	// either way, the finished event follows, unless do_not_emit is set...
+	job->child_exited = TRUE;
+	job->child_status = status;
+
+	g_spawn_close_pid(job->gpid);
+
+	// free up current_job
+	G_LOCK(current_job);
+	if (current_job == job)
+		current_job = NULL;
+	G_UNLOCK(current_job);
+
+	if (job->pending_streams > 0) {
+		// give the pipes a chance to deliver what is left
+		job->drain_timeout_source = g_timeout_source_new(XMI_JOB_DRAIN_TIMEOUT_MS);
+		g_source_set_callback(job->drain_timeout_source, (GSourceFunc) job_drain_timeout_cb, g_object_ref(job), g_object_unref);
+		g_source_attach(job->drain_timeout_source, job->context);
+	}
+	job_try_finish(job, FALSE);
 }
 
 #define XMI_STRNCMP(string1, string2) strncmp(string1, string2, strlen(string2))
@@ -840,15 +887,19 @@ static void xmimsim_io_stream_callback(GObject *source_object, GAsyncResult *res
 			g_signal_emit(job, signals[STDERR_EVENT], 0, buffer);
 			g_free(buffer);
 		}
+		g_clear_error(&error);
 
 		GInputStream *base_stream = g_filter_input_stream_get_base_stream(G_FILTER_INPUT_STREAM(stream));
 		if (!g_input_stream_is_closed(base_stream)) {
 			g_input_stream_close(base_stream, NULL, NULL);
 		}
+		if (job->pending_streams > 0)
+			job->pending_streams--;
+		job_try_finish(job, FALSE);
 		g_object_unref(job);
 	}
 	else {
-		g_data_input_stream_read_line_async(stream, G_PRIORITY_DEFAULT, NULL, xmimsim_io_stream_callback, job);
+		g_data_input_stream_read_line_async(stream, G_PRIORITY_DEFAULT, job->cancellable, xmimsim_io_stream_callback, job);
 		if (stream == job->stdout_input_stream) {
 			// if stdout -> parse and send out specific event signal if necessary
 			if (process_stdout_channel_string(job, buffer) || job->send_all_stdout_events) {
@@ -870,7 +921,17 @@ static void xmimsim_io_stream_callback(GObject *source_object, GAsyncResult *res
  * @job: the #XmiMsimJob instance.
  * @error: return location for a GError, or NULL
  *
- * Starts the job
+ * Starts the job.
+ *
+ * The job reports through its signals from the main context that is the thread
+ * default one when this function is called (the global default context in a
+ * program with a single main loop). That context must keep being iterated until
+ * #XmiMsimJob::finished-event has been emitted, and the other methods of the job
+ * must be called from the same thread.
+ *
+ * Only one job can run at a time: starting another one fails until the first has
+ * finished, which includes a job that was stopped or killed and whose process has
+ * not been reaped yet by the main loop.
  *
  * Returns: %TRUE if the job was succesfully started, %FALSE otherwise
  */
@@ -1061,6 +1122,7 @@ gboolean xmi_msim_job_start(XmiMsimJob *job, GError **error) {
 	// read xmsi_file to determine the output-file!
 	xmi_input *input = NULL;
 	if ((input = xmi_input_read_from_xml_file(job->xmsi_file, error)) == NULL) {
+		g_free(wd);
 		G_UNLOCK(current_job);
 		return FALSE;
 	}
@@ -1096,21 +1158,29 @@ gboolean xmi_msim_job_start(XmiMsimJob *job, GError **error) {
 	GInputStream *stderr_input_base_stream = g_unix_input_stream_new(err_fh, TRUE);
 #endif
 
-	job->child_watch_id = g_child_watch_add_full(G_PRIORITY_DEFAULT_IDLE, job->gpid, (GChildWatchFunc) xmimsim_child_watcher_cb, g_object_ref(job), g_object_unref);
+	// g_child_watch_add would attach to the global default context, while
+	// the pipe reads below use the thread default one: keep all in the same
+	job->context = g_main_context_ref_thread_default();
+	job->pending_streams = 2;
+	GSource *child_watch_source = g_child_watch_source_new(job->gpid);
+	g_source_set_priority(child_watch_source, G_PRIORITY_DEFAULT_IDLE);
+	g_source_set_callback(child_watch_source, (GSourceFunc) xmimsim_child_watcher_cb, g_object_ref(job), g_object_unref);
+	g_source_attach(child_watch_source, job->context);
+	g_source_unref(child_watch_source);
 
 	job->stderr_input_stream = g_data_input_stream_new(stderr_input_base_stream);
 	g_object_unref(stderr_input_base_stream);
 #ifdef G_OS_WIN32
 	g_data_input_stream_set_newline_type(G_DATA_INPUT_STREAM(job->stderr_input_stream), G_DATA_STREAM_NEWLINE_TYPE_ANY);
 #endif
-	g_data_input_stream_read_line_async(job->stderr_input_stream, G_PRIORITY_DEFAULT, NULL, xmimsim_io_stream_callback, g_object_ref(job));
+	g_data_input_stream_read_line_async(job->stderr_input_stream, G_PRIORITY_DEFAULT, job->cancellable, xmimsim_io_stream_callback, g_object_ref(job));
 
 	job->stdout_input_stream = g_data_input_stream_new(stdout_input_base_stream);
 	g_object_unref(stdout_input_base_stream);
 #ifdef G_OS_WIN32
 	g_data_input_stream_set_newline_type(G_DATA_INPUT_STREAM(job->stdout_input_stream), G_DATA_STREAM_NEWLINE_TYPE_ANY);
 #endif
-	g_data_input_stream_read_line_async(job->stdout_input_stream, G_PRIORITY_DEFAULT, NULL, xmimsim_io_stream_callback, g_object_ref(job));
+	g_data_input_stream_read_line_async(job->stdout_input_stream, G_PRIORITY_DEFAULT, job->cancellable, xmimsim_io_stream_callback, g_object_ref(job));
 
 	job->running = TRUE;
 	current_job = job;
@@ -1239,15 +1309,17 @@ GQuark xmi_msim_job_error_quark(void) {
 /**
  * xmi_msim_job_kill_all:
  *
- * Kills whatever job is currently running.
+ * Kills whatever job is currently running. Like for xmi_msim_job_kill(), the job is
+ * only gone, and another one can only be started, once the main loop that runs the job
+ * has seen its process end.
  */
 void xmi_msim_job_kill_all(void ) {
 	// no further processing will be triggered, just a clean kill
+	// current_job is released when the child watch sees the process end
 	G_LOCK(current_job);
 	if (current_job != NULL) {
 		xmi_msim_job_kill(current_job, NULL);
 	}
-	current_job = NULL;
 	G_UNLOCK(current_job);
 }
 
