@@ -28,11 +28,32 @@ INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 1024, grid_dims_theta_n = 1024
 !INTEGER (C_LONG), PARAMETER :: grid_dims_r_n = 500, grid_dims_theta_n = 500
 REAL (C_DOUBLE), PARAMETER :: M_PI = 3.14159265358979323846_C_DOUBLE
 
-!Gauss-Legendre rule used by xmi_solid_angle_arc, set up once per thread
+!32-point Gauss-Legendre rule on [-1,1] used by xmi_solid_angle_arc: nodes in
+!ascending order, symmetric around 0, given as the correctly rounded values of
+!the positive half. Being PARAMETERs they are read-only and shared between all
+!threads (no initialisation, no threadprivate copies, no locking).
 INTEGER, PARAMETER :: sa_gl_n = 32
-REAL (C_DOUBLE), DIMENSION(sa_gl_n), SAVE :: sa_gl_x, sa_gl_w
-LOGICAL, SAVE :: sa_gl_ready = .FALSE.
-!$omp threadprivate(sa_gl_x, sa_gl_w, sa_gl_ready)
+REAL (C_DOUBLE), DIMENSION(sa_gl_n/2), PARAMETER :: sa_gl_xh = [ &
+        4.8307665687738317317E-02_C_DOUBLE, 1.4447196158279648759E-01_C_DOUBLE, &
+        2.3928736225213706468E-01_C_DOUBLE, 3.3186860228212766710E-01_C_DOUBLE, &
+        4.2135127613063533270E-01_C_DOUBLE, 5.0689990893222935942E-01_C_DOUBLE, &
+        5.8771575724076230429E-01_C_DOUBLE, 6.6304426693021523143E-01_C_DOUBLE, &
+        7.3218211874028971131E-01_C_DOUBLE, 7.9448379596794238555E-01_C_DOUBLE, &
+        8.4936761373256997043E-01_C_DOUBLE, 8.9632115576605209117E-01_C_DOUBLE, &
+        9.3490607593773966677E-01_C_DOUBLE, 9.6476225558750638989E-01_C_DOUBLE, &
+        9.8561151154526838170E-01_C_DOUBLE, 9.9726386184948156988E-01_C_DOUBLE ]
+REAL (C_DOUBLE), DIMENSION(sa_gl_n/2), PARAMETER :: sa_gl_wh = [ &
+        9.6540088514727798175E-02_C_DOUBLE, 9.5638720079274860963E-02_C_DOUBLE, &
+        9.3844399080804566382E-02_C_DOUBLE, 9.1173878695763890811E-02_C_DOUBLE, &
+        8.7652093004403811016E-02_C_DOUBLE, 8.3311924226946748595E-02_C_DOUBLE, &
+        7.8193895787070311076E-02_C_DOUBLE, 7.2345794108848504589E-02_C_DOUBLE, &
+        6.5822222776361849483E-02_C_DOUBLE, 5.8684093478535544197E-02_C_DOUBLE, &
+        5.0998059262376174705E-02_C_DOUBLE, 4.2835898022226683024E-02_C_DOUBLE, &
+        3.4273862913021431453E-02_C_DOUBLE, 2.5392065309262058792E-02_C_DOUBLE, &
+        1.6274394730905670375E-02_C_DOUBLE, 7.0186100094700963614E-03_C_DOUBLE ]
+REAL (C_DOUBLE), DIMENSION(sa_gl_n), PARAMETER :: &
+sa_gl_x = [-sa_gl_xh(sa_gl_n/2:1:-1), sa_gl_xh], &
+sa_gl_w = [sa_gl_wh(sa_gl_n/2:1:-1), sa_gl_wh]
 
 
 TYPE, BIND(C) :: xmi_solid_angleC
@@ -326,38 +347,6 @@ BIND(C,NAME='xmi_solid_angle_calculation')
 
 ENDSUBROUTINE xmi_solid_angle_calculation
 
-SUBROUTINE xmi_gauss_legendre(x, w)
-        !nodes and weights of the Gauss-Legendre rule on [-1,1] with SIZE(x) nodes
-        IMPLICIT NONE
-        REAL (C_DOUBLE), DIMENSION(:), INTENT(OUT) :: x, w
-        INTEGER :: n, i, j, iter
-        REAL (C_DOUBLE) :: z, z1, p1, p2, p3, pp
-
-        n = SIZE(x)
-        DO i=1,(n+1)/2
-                z = COS(M_PI*(REAL(i, C_DOUBLE)-0.25_C_DOUBLE)/&
-                (REAL(n, C_DOUBLE)+0.5_C_DOUBLE))
-                DO iter=1,100
-                        p1 = 1.0_C_DOUBLE
-                        p2 = 0.0_C_DOUBLE
-                        DO j=1,n
-                                p3 = p2
-                                p2 = p1
-                                p1 = (REAL(2*j-1, C_DOUBLE)*z*p2-REAL(j-1, C_DOUBLE)*p3)/&
-                                REAL(j, C_DOUBLE)
-                        ENDDO
-                        pp = REAL(n, C_DOUBLE)*(z*p1-p2)/(z*z-1.0_C_DOUBLE)
-                        z1 = z
-                        z = z1-p1/pp
-                        IF (ABS(z-z1) .LE. 1.0E-15_C_DOUBLE) EXIT
-                ENDDO
-                x(i) = -z
-                x(n+1-i) = z
-                w(i) = 2.0_C_DOUBLE/((1.0_C_DOUBLE-z*z)*pp*pp)
-                w(n+1-i) = w(i)
-        ENDDO
-ENDSUBROUTINE xmi_gauss_legendre
-
 FUNCTION xmi_solid_angle_arc(R, absd, rmd, z, u1, u2) RESULT(rv)
         !Solid angle contribution of the boundary of a disk of radius R in the
         !plane z=0, seen from a point at height z whose foot is at distance
@@ -373,11 +362,6 @@ FUNCTION xmi_solid_angle_arc(R, absd, rmd, z, u1, u2) RESULT(rv)
         REAL (C_DOUBLE) :: rv
         REAL (C_DOUBLE) :: q, p, eta, s1, s2, sc, sh, e, u, omc, w, my_sum
         INTEGER :: i
-
-        IF (.NOT. sa_gl_ready) THEN
-                CALL xmi_gauss_legendre(sa_gl_x, sa_gl_w)
-                sa_gl_ready = .TRUE.
-        ENDIF
 
         q = rmd*rmd + z*z
         p = 4.0_C_DOUBLE*R*absd
