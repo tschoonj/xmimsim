@@ -64,6 +64,7 @@ tests = {
   'test-hdf5-filenames': {'dependencies': [hdf5_dep]},
   'test-cubic-spline': {},
   'test-solid-angle': {},
+  'test-solid-angle-reference': {'timeout': 600},
   'test-ebel': {'c_args': [
     '-DTRANSMISSION_FILE="@0@"'.format(meson.current_source_dir() / 'transmission-efficiency.txt'),
   ]},
