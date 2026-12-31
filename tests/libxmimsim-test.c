@@ -182,7 +182,7 @@ double fpm(xmi_layer *layer, int Z, int line, double w, double E0, double I0, do
 	return rv;
 }
 
-xmi_output* run_main(const char *compound) {
+xmi_output* run_main_input(xmi_input *input, char *data_file) {
 	xmi_solid_angle *solid_angle_def = NULL;
 	double *channels;
 	double *brute_history;
@@ -196,37 +196,6 @@ xmi_output* run_main(const char *compound) {
 	g_assert(test_init() == 1);
 	
 	xmi_init_hdf5();
-
-	// read compound
-	struct compoundData *cd = CompoundParser(compound, NULL);
-	g_assert(cd != NULL);
-
-	// generate appropriate xmimsimdata.h5 file
-	gchar *data_file = g_strdup_printf("xmimsimdata-%s.h5", compound);
-	//if (!g_file_test(data_file, G_FILE_TEST_EXISTS))
-		g_assert(xmi_db(data_file, cd->Elements, cd->nElements));
-
-	// get default input-file
-	xmi_input *input = xmi_input_init_empty();
-	// simulate 1M photons
-	input->general->n_photons_line = 1000000;
-
-	// calculate first interaction only
-	input->general->n_interactions_trajectory = 1;
-
-	// add compound to composition
-	xmi_layer *layer = compoundData2xmi_layer(cd);
-	layer->thickness = 1.0;
-	layer->density = 1.0;
-	input->composition->n_layers = 1;
-	input->composition->layers = layer;
-	input->composition->reference_layer = 1;
-	
-	// increase sample-detector distance to have more reliable fundamental parameter calculation
-	input->geometry->p_detector_window[1] = 10.0;
-
-	// decrease energy to 10.0 keV
-	input->excitation->discrete[0].energy = 10.0;
 
 	// copy input to fortran variable
 	xmi_inputFPtr inputFPtr;
@@ -277,13 +246,50 @@ xmi_output* run_main(const char *compound) {
 	g_assert(solid_angle_def != NULL);
 	
 	xmi_free_solid_angle(solid_angle_def);
-	g_unlink(data_file);
-	g_free(data_file);
-	FreeCompoundData(cd);
-	xmi_input_free(input);
 	xmi_free_input_F(&inputFPtr);
 
 	g_assert(xmi_end_random_acquisition() == 1);
+	return output;
+}
+
+xmi_output* run_main(const char *compound) {
+	// read compound
+	struct compoundData *cd = CompoundParser(compound, NULL);
+	g_assert(cd != NULL);
+
+	// get default input-file
+	xmi_input *input = xmi_input_init_empty();
+	// simulate 1M photons
+	input->general->n_photons_line = 1000000;
+
+	// calculate first interaction only
+	input->general->n_interactions_trajectory = 1;
+
+	// add compound to composition
+	xmi_layer *layer = compoundData2xmi_layer(cd);
+	layer->thickness = 1.0;
+	layer->density = 1.0;
+	input->composition->n_layers = 1;
+	input->composition->layers = layer;
+	input->composition->reference_layer = 1;
+	
+	// increase sample-detector distance to have more reliable fundamental parameter calculation
+	input->geometry->p_detector_window[1] = 10.0;
+
+	// decrease energy to 10.0 keV
+	input->excitation->discrete[0].energy = 10.0;
+
+	// generate appropriate xmimsimdata.h5 file
+	char data_file[] = "xmimsimdata-test.h5";
+	g_assert(xmi_db(data_file, cd->Elements, cd->nElements));
+
+	xmi_output *output = run_main_input(input, data_file);
+
+	// cleanup
+	g_unlink(data_file);
+	FreeCompoundData(cd);
+	xmi_input_free(input);
+
 	return output;
 }
 

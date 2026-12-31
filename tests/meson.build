@@ -58,6 +58,7 @@ tests = {
     '-DSRM1155_XMSI="@0@"'.format(meson.project_source_root() / 'examples' / 'srm1155.xmsi'),
   ]},
   'test-xmimsim-main-CaSO4': {},
+  'test-fluorescence-polarization': {},
   'test-version': {},
   'test-hdf5-filenames': {'dependencies': [hdf5_dep]},
   'test-cubic-spline': {},
