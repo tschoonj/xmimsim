@@ -181,19 +181,13 @@ static void xmi_msim_gui_controls_scrolled_window_class_init(XmiMsimGuiControlsS
 static void reset_controls(XmiMsimGuiControlsScrolledWindow *self) {
 
 	//set progressbars to 0 %
-	gtk_progress_bar_set_text(GTK_PROGRESS_BAR(self->progressbar_solidW), "Solid angle grid: 0 %");
 	gtk_progress_bar_set_text(GTK_PROGRESS_BAR(self->progressbar_mainW), "Simulating interactions: 0 %");
 	gtk_progress_bar_set_text(GTK_PROGRESS_BAR(self->progressbar_escapeW), "Escape peak ratios: 0 %");
 
-	gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(self->progressbar_solidW), 0.0);
 	gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(self->progressbar_mainW), 0.0);
 	gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(self->progressbar_escapeW), 0.0);
 
 	//icons
-	gtk_widget_show(self->image_solid_stopW);
-	gtk_widget_hide(self->image_solid_spinnerW);
-	gtk_widget_hide(self->image_solid_yesW);
-	gtk_widget_hide(self->image_solid_noW);
 	gtk_widget_show(self->image_main_stopW);
 	gtk_widget_hide(self->image_main_spinnerW);
 	gtk_widget_hide(self->image_main_yesW);
@@ -210,12 +204,7 @@ static void reset_controls(XmiMsimGuiControlsScrolledWindow *self) {
 }
 
 static void error_spinners(XmiMsimGuiControlsScrolledWindow *self) {
-	if (gtk_widget_get_visible(self->image_solid_spinnerW)) {
-		gtk_spinner_stop(GTK_SPINNER(self->image_solid_spinnerW));
-		gtk_widget_hide(self->image_solid_spinnerW);
-		gtk_widget_show(self->image_solid_noW);
-	}
-	else if (gtk_widget_get_visible(self->image_main_spinnerW)) {
+	if (gtk_widget_get_visible(self->image_main_spinnerW)) {
 		gtk_spinner_stop(GTK_SPINNER(self->image_main_spinnerW));
 		gtk_widget_hide(self->image_main_spinnerW);
 		gtk_widget_show(self->image_main_noW);
@@ -313,10 +302,7 @@ static void job_finished_cb(XmiMsimJob *job, gboolean result, const gchar *strin
 }
 
 static void job_special_cb(XmiMsimJob *job, XmiMsimJobSpecialEvent event, const gchar *message, XmiMsimGuiControlsScrolledWindow *self) {
-	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE) {
-		gtk_progress_bar_set_text(GTK_PROGRESS_BAR(self->progressbar_solidW), message);
-	}
-	else if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION) {
+	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION) {
 		gtk_progress_bar_set_text(GTK_PROGRESS_BAR(self->progressbar_mainW), message);
 	}
 	else if (event == XMI_MSIM_JOB_SPECIAL_EVENT_ESCAPE_PEAKS) {
@@ -325,21 +311,7 @@ static void job_special_cb(XmiMsimJob *job, XmiMsimJobSpecialEvent event, const 
 }
 
 static void job_progress_cb(XmiMsimJob *job, XmiMsimJobSpecialEvent event, double progress, XmiMsimGuiControlsScrolledWindow *self) {
-	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE) {
-		gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(self->progressbar_solidW), progress);
-		if (progress == 0.0) {
-			gtk_widget_hide(self->image_solid_stopW);
-			gtk_widget_show(self->image_solid_spinnerW);
-			gtk_spinner_start(GTK_SPINNER(self->image_solid_spinnerW));
-		}
-		else if (progress == 1.0) {
-			gtk_spinner_stop(GTK_SPINNER(self->image_solid_spinnerW));
-			gtk_widget_hide(self->image_solid_spinnerW);
-			gtk_widget_hide(self->image_solid_stopW);
-			gtk_widget_show(self->image_solid_yesW);
-		}
-	}
-	else if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION) {
+	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION) {
 		gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(self->progressbar_mainW), progress);
 		if (progress == 0.0) {
 			gtk_widget_hide(self->image_main_stopW);
@@ -386,10 +358,7 @@ static void pause_button_clicked_cb(GtkWidget *button, XmiMsimGuiControlsScrolle
 		g_free(buffer);
 		gtk_widget_set_sensitive(self->stopButton, TRUE);
 		gtk_widget_set_sensitive(self->playButton, TRUE);
-		if (gtk_widget_get_visible(self->image_solid_spinnerW)) {
-			gtk_spinner_stop(GTK_SPINNER(self->image_solid_spinnerW));
-		}
-		else if (gtk_widget_get_visible(self->image_main_spinnerW)) {
+		if (gtk_widget_get_visible(self->image_main_spinnerW)) {
 			gtk_spinner_stop(GTK_SPINNER(self->image_main_spinnerW));
 		}
 		else if (gtk_widget_get_visible(self->image_escape_spinnerW)) {
@@ -451,13 +420,7 @@ static void play_button_clicked_cb(GtkWidget *button, XmiMsimGuiControlsScrolled
 			buffer = g_strdup_printf( "Process %d was successfully resumed\n", pid);
 			xmi_msim_gui_utils_text_buffer_insert_at_cursor_with_tags(self->controlsLogW, self->timer, self->controlsLogB, buffer,-1, gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(self->controlsLogB), "pause-continue-stopped"), NULL);
 			gtk_widget_set_sensitive(self->pauseButton, TRUE);
-			if (gtk_widget_get_visible(self->image_solid_spinnerW)) {
-				g_object_get(self->image_solid_spinnerW, "active", &spinning, NULL);
-				if (spinning == FALSE) {
-					gtk_spinner_start(GTK_SPINNER(self->image_solid_spinnerW));
-				}
-			}
-			else if (gtk_widget_get_visible(self->image_main_spinnerW)) {
+			if (gtk_widget_get_visible(self->image_main_spinnerW)) {
 				g_object_get(self->image_main_spinnerW, "active", &spinning, NULL);
 				if (spinning == FALSE) {
 					gtk_spinner_start(GTK_SPINNER(self->image_main_spinnerW));
@@ -635,29 +598,6 @@ static void xmi_msim_gui_controls_scrolled_window_init(XmiMsimGuiControlsScrolle
 
 	progressbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
 	gtk_box_set_homogeneous(GTK_BOX(progressbox), TRUE);
-
-	self->image_solid_stopW = gtk_image_new_from_icon_name("media-playback-stop", GTK_ICON_SIZE_MENU);
-	gtk_widget_set_halign(self->image_solid_stopW, GTK_ALIGN_CENTER);
-	gtk_widget_set_valign(self->image_solid_stopW, GTK_ALIGN_CENTER);
-	self->image_solid_spinnerW = gtk_spinner_new();
-	gtk_widget_set_halign(self->image_solid_spinnerW, GTK_ALIGN_CENTER);
-	gtk_widget_set_valign(self->image_solid_spinnerW, GTK_ALIGN_CENTER);
-	self->image_solid_yesW = gtk_image_new_from_resource("/com/github/tschoonj/xmimsim/gui/icons/gtk-yes.png");
-	gtk_widget_set_halign(self->image_solid_yesW, GTK_ALIGN_CENTER);
-	gtk_widget_set_valign(self->image_solid_yesW, GTK_ALIGN_CENTER);
-	self->image_solid_noW = gtk_image_new_from_resource("/com/github/tschoonj/xmimsim/gui/icons/gtk-no.png");
-	gtk_widget_set_halign(self->image_solid_noW, GTK_ALIGN_CENTER);
-	gtk_widget_set_valign(self->image_solid_noW, GTK_ALIGN_CENTER);
-	self->progressbar_solidW = gtk_progress_bar_new();
-	gtk_orientable_set_orientation(GTK_ORIENTABLE(self->progressbar_solidW), GTK_ORIENTATION_HORIZONTAL);
-	gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(self->progressbar_solidW), TRUE);
-	hbox_small = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 1);
-	gtk_box_pack_start(GTK_BOX(hbox_small), self->image_solid_stopW, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(hbox_small), self->image_solid_spinnerW, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(hbox_small), self->image_solid_yesW, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(hbox_small), self->image_solid_noW, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(hbox_small), self->progressbar_solidW, TRUE, TRUE, 1);
-	gtk_box_pack_start(GTK_BOX(progressbox), hbox_small, FALSE, FALSE, 1);
 
 	self->image_main_stopW = gtk_image_new_from_icon_name("media-playback-stop", GTK_ICON_SIZE_MENU);
 	gtk_widget_set_halign(self->image_main_stopW, GTK_ALIGN_CENTER);

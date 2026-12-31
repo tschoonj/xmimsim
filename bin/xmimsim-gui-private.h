@@ -115,20 +115,15 @@ struct _XmiMsimGuiControlsScrolledWindow {
 	GtkWidget *controlsLogW;
 	GtkTextBuffer *controlsLogB;
 
-	GtkWidget *progressbar_solidW;
 	GtkWidget *progressbar_mainW;
 	GtkWidget *progressbar_escapeW;
 
-	GtkWidget *image_solid_stopW;
 	GtkWidget *image_main_stopW;
 	GtkWidget *image_escape_stopW;
-	GtkWidget *image_solid_spinnerW;
 	GtkWidget *image_main_spinnerW;
 	GtkWidget *image_escape_spinnerW;
-	GtkWidget *image_solid_yesW;
 	GtkWidget *image_main_yesW;
 	GtkWidget *image_escape_yesW;
-	GtkWidget *image_solid_noW;
 	GtkWidget *image_main_noW;
 	GtkWidget *image_escape_noW;
 

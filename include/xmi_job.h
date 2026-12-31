@@ -76,7 +76,7 @@ typedef enum {
 } XmiMsimJobError;
 
 typedef enum {
-	XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE,
+	XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE, // not emitted any longer: the solid angle grid is calculated in a fraction of a second; kept for API compatibility
 	XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION,
 	XMI_MSIM_JOB_SPECIAL_EVENT_ESCAPE_PEAKS
 } XmiMsimJobSpecialEvent;
