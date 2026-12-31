@@ -55,7 +55,8 @@ double chi(double E0, double E1, xmi_layer *layer, double alpha, double beta);
 
 double fpm(xmi_layer *layer, int Z, int line, double w, double E0, double I0, double D, double Adet, double alpha, double beta);
 
-xmi_output* run_main_input(xmi_input *input);
+/* data_file: created with xmi_db for the elements of the sample */
+xmi_output* run_main_input(xmi_input *input, char *data_file);
 
 xmi_output* run_main(const char *compound);
 
