@@ -290,7 +290,6 @@ BIND(C,NAME='xmi_solid_angle_calculation')
         grid_dims_theta_vals
         INTEGER (C_LONG) :: i,j
         REAL (C_DOUBLE), POINTER, DIMENSION(:,:) :: solid_angles
-        INTEGER (C_INT) :: progress_percentage , grid_r_counter, percentage
         REAL (C_DOUBLE) :: a, c, H
         INTEGER (C_INT) :: collimator_present
 
@@ -314,10 +313,8 @@ BIND(C,NAME='xmi_solid_angle_calculation')
                 inputF%detector%collimator_present)
 
         !second step: for every grid point calculate the solid angle
-        grid_r_counter = 0
-        progress_percentage = 1
 
-!$omp parallel default(shared) private(j, percentage)&
+!$omp parallel default(shared) private(j)&
 !$omp num_threads(options%omp_num_threads)
 !$omp do schedule(dynamic)
         DO i=1,grid_dims_r_n
@@ -325,24 +322,13 @@ BIND(C,NAME='xmi_solid_angle_calculation')
                 solid_angles(i,j) = xmi_solid_angle_exact(a, c, H,&
                 collimator_present, grid_dims_r_vals(i), grid_dims_theta_vals(j))
            ENDDO
-
-!$omp critical
-           grid_r_counter = grid_r_counter + 1
-           percentage = INT(REAL(grid_r_counter, C_DOUBLE) * 100 / grid_dims_r_n, C_INT)
-           IF (percentage .GE. progress_percentage .AND.&
-                options%verbose == 1_C_INT) THEN
-                progress_percentage = progress_percentage + 1
-                WRITE (output_unit,'(A,I3,A)')&
-                'Solid angle calculation at ',percentage,' %'
-           ENDIF
-!$omp end critical
         ENDDO
 !$omp end do
 !$omp end parallel
 
         IF (options%verbose == 1_C_INT) THEN
                 WRITE (output_unit,'(A)') &
-                'Solid angle calculation finished'
+                'Solid angle grid calculated'
         ENDIF
 
 ENDSUBROUTINE xmi_solid_angle_calculation
@@ -378,6 +364,12 @@ FUNCTION xmi_solid_angle_arc(R, absd, rmd, z, u1, u2) RESULT(rv)
         sh = 0.5_C_DOUBLE*(s2-s1)
 
         my_sum = 0.0_C_DOUBLE
+        !u = eta*sinh(t) and eta*cosh(t) with e = exp(t). The difference e-1/e
+        !loses relative accuracy for small t (t >= 0), but that only moves the
+        !node by about 1E-16*eta in absolute terms, and the integrand is smooth
+        !at psi = 0, so this does not show in the result; EXPM1 or SINH/COSH
+        !gave no measurable gain (and SINH/COSH cost 15 % in speed). e+1/e has
+        !no cancellation.
         DO i=1,sa_gl_n
                 e = EXP(sc + sh*sa_gl_x(i))
                 u = 0.5_C_DOUBLE*eta*(e-1.0_C_DOUBLE/e)

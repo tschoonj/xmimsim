@@ -316,8 +316,6 @@ int main(int argc, char **argv) {
 
 		xmi_update_input_from_hdf5(inputFPtr, hdf5FPtr);
 
-		if (options->verbose)
-			g_fprintf(stdout,"Precalculating solid angle grid\n");
 		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 		//launch simulation
 		if (options->verbose)
@@ -431,8 +429,6 @@ int main(int argc, char **argv) {
 
 	xmi_update_input_from_hdf5(inputFPtr, hdf5FPtr);
 
-	if (options->verbose)
-		g_fprintf(stdout,"Precalculating solid angle grid\n");
 	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 
 	//everything is read in... start iteration
