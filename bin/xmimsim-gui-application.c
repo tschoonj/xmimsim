@@ -423,6 +423,11 @@ static void app_startup(GApplication *app) {
 	gchar *installation_dir = g_win32_get_package_installation_directory_of_module(NULL);
 	gchar *path_to_plplot = g_build_filename(installation_dir, "Share", "plplot", NULL);
 	g_setenv("PLPLOT_LIB", path_to_plplot, TRUE);
+	/* PLplot builds with dynamically loaded drivers look for them here */
+	gchar *path_to_plplot_drivers = g_build_filename(installation_dir, "lib", "plplot", "drivers", NULL);
+	if (g_file_test(path_to_plplot_drivers, G_FILE_TEST_IS_DIR))
+		g_setenv("PLPLOT_DRV_DIR", path_to_plplot_drivers, TRUE);
+	g_free(path_to_plplot_drivers);
 	g_free(installation_dir);
 	g_free(path_to_plplot);
 #else
