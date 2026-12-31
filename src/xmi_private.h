@@ -87,8 +87,6 @@ extern int64_t XMI_H5T_NATIVE_INT;
 
 #endif
 
-int xmi_solid_angle_calculation_f(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, xmi_main_options *xmo);
-
 #ifndef __GI_SCANNER__
 // solid angle of the detector disk (radius a, optional conical collimator with aperture radius c < a at height H) at distance r and elevation theta from its centre
 double xmi_solid_angle_exact(double a, double c, double H, int collimator_present, double r, double theta);

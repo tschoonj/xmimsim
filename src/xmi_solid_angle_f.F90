@@ -254,10 +254,9 @@ SUBROUTINE xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr)
 
 ENDSUBROUTINE xmi_solid_angle_inputs_f
 
-FUNCTION xmi_solid_angle_calculation_f(inputFPtr,&
+SUBROUTINE xmi_solid_angle_calculation(inputFPtr,&
 solid_anglePtr,options)&
-BIND(C,NAME='xmi_solid_angle_calculation_f')&
-RESULT(rv)
+BIND(C,NAME='xmi_solid_angle_calculation')
         IMPLICIT NONE
 
         TYPE (C_PTR), VALUE, INTENT(IN) :: inputFPtr
@@ -265,7 +264,6 @@ RESULT(rv)
         TYPE (xmi_main_options), INTENT(IN) :: options
         TYPE (xmi_solid_angleC), POINTER :: solid_angle
         TYPE (xmi_input), POINTER :: inputF
-        INTEGER (C_INT) :: rv
 
         REAL (C_DOUBLE), POINTER, DIMENSION(:) :: grid_dims_r_vals,&
         grid_dims_theta_vals
@@ -274,8 +272,6 @@ RESULT(rv)
         INTEGER (C_INT) :: progress_percentage , grid_r_counter, percentage
         REAL (C_DOUBLE) :: a, c, H
         INTEGER (C_INT) :: collimator_present
-
-        rv = 0
 
         CALL C_F_POINTER(inputFPtr, inputF)
 
@@ -328,10 +324,7 @@ RESULT(rv)
                 'Solid angle calculation finished'
         ENDIF
 
-        rv = 1
-
-        RETURN
-ENDFUNCTION xmi_solid_angle_calculation_f
+ENDSUBROUTINE xmi_solid_angle_calculation
 
 SUBROUTINE xmi_gauss_legendre(x, w)
         !nodes and weights of the Gauss-Legendre rule on [-1,1] with SIZE(x) nodes

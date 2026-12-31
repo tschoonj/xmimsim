@@ -17,12 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "config.h"
 #include "xmi_solid_angle.h"
-#include "xmi_private.h"
 #include <glib.h>
-
-void xmi_solid_angle_calculation(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, xmi_main_options *xmo) {
-	xmi_solid_angle_calculation_f(inputFPtr, solid_angle, xmo);
-}
 
 void xmi_free_solid_angle(xmi_solid_angle *solid_angle) {
 	if (!solid_angle)
