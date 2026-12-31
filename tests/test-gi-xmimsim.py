@@ -620,9 +620,9 @@ class TestJob(unittest.TestCase):
     def _test_special_event_cb(self, job, event, buffer):
         self.assertTrue(job.is_running())
         # this test is running in brute force mode, so we know exactly what to expect
-        if event == XmiMsim.JobSpecialEvent.SOLID_ANGLE:
-            self.assertEqual(buffer, "Solid angle grid redundant")
-        elif event == XmiMsim.JobSpecialEvent.ESCAPE_PEAKS:
+        # (the solid angle grid does not generate special events any longer)
+        self.assertNotEqual(event, XmiMsim.JobSpecialEvent.SOLID_ANGLE)
+        if event == XmiMsim.JobSpecialEvent.ESCAPE_PEAKS:
             self.assertEqual(buffer, "Escape peaks redundant")
         logging.debug("special_event: {}".format(buffer))
 

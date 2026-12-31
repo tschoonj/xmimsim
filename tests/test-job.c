@@ -176,9 +176,9 @@ static void test_bad_input_file(SetupData *data, gconstpointer user_data) {
 static void test_special_event_cb(XmiMsimJob *job, XmiMsimJobSpecialEvent event, const gchar *buffer, gpointer data) {
 	g_assert_true(xmi_msim_job_is_running(job));
 	// this test is running in brute force mode, so we know exactly what to expect
-	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE)
-		g_assert(strcmp(buffer, "Solid angle grid redundant") == 0);
-	else if (event == XMI_MSIM_JOB_SPECIAL_EVENT_ESCAPE_PEAKS)
+	// (the solid angle grid does not generate special events any longer)
+	g_assert_cmpint(event, !=, XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE);
+	if (event == XMI_MSIM_JOB_SPECIAL_EVENT_ESCAPE_PEAKS)
 		g_assert(strcmp(buffer, "Escape peaks redundant") == 0);
 	g_debug("special_event: %s", buffer);
 }
