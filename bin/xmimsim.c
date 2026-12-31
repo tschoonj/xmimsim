@@ -298,8 +298,6 @@ int main(int argc, char **argv) {
 		options->verbose = 0;
 #endif
 	if (options->use_variance_reduction == 1) {
-		if (options->verbose)
-			g_fprintf(stdout, "Precalculating solid angle grid\n");
 		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 	}
 	else if (options->verbose)
