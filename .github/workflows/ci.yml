@@ -128,6 +128,25 @@ jobs:
           name: testlog-macos-gui-${{ matrix.gui }}
           path: build/meson-logs/
 
+      # A crashing process leaves a report with its stack trace: keep those of
+      # XMI-MSIM's programs and tests
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          mkdir -p crash-reports
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports \
+            \( -name 'xmimsim*' -o -name 'test-*' -o -name 'xms*' \) -type f \
+            -exec cp {} crash-reports/ \; 2>/dev/null || true
+          ls -l crash-reports
+
+      - name: Upload crash reports
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: crash-reports-macos-gui-${{ matrix.gui }}
+          path: crash-reports/
+          if-no-files-found: ignore
+
   windows:
     name: Windows (GUI ${{ matrix.gui }})
     runs-on: windows-latest

@@ -649,6 +649,33 @@ static void test_good_input_files_multi(SetupDataMulti *data, gconstpointer user
 	g_object_unref(batch);
 }
 
+/* Act on the batch as soon as its active job reports simulation progress,
+ * rather than after a fixed delay: on a fast machine the job could finish
+ * first and the batch would already have moved on to the next one. The
+ * action runs once at once; if it returns TRUE (batch suspended) it runs
+ * again a second later. */
+static gboolean batch_first_action(XmiMsimJob *job) {
+	GSourceFunc action = (GSourceFunc) g_object_get_data(G_OBJECT(job), "test-action");
+	gpointer batch = g_object_get_data(G_OBJECT(job), "test-batch");
+	if (action(batch))
+		g_timeout_add_seconds(1, action, batch);
+	g_object_unref(job);
+	return G_SOURCE_REMOVE;
+}
+
+static void batch_act_when_simulating(XmiMsimJob *job, XmiMsimJobSpecialEvent event, double progress, gpointer data) {
+	if (event != XMI_MSIM_JOB_SPECIAL_EVENT_SIMULATION || g_object_get_data(G_OBJECT(job), "test-armed"))
+		return;
+	g_object_set_data(G_OBJECT(job), "test-armed", GINT_TO_POINTER(1));
+	g_idle_add((GSourceFunc) batch_first_action, g_object_ref(job));
+}
+
+static void schedule_batch_action(XmiMsimBatchAbstract *batch, XmiMsimJob *job, GSourceFunc action) {
+	g_object_set_data(G_OBJECT(job), "test-action", (gpointer) action);
+	g_object_set_data(G_OBJECT(job), "test-batch", batch);
+	g_signal_connect(G_OBJECT(job), "progress-event", G_CALLBACK(batch_act_when_simulating), NULL);
+}
+
 static gboolean stop_timeout(XmiMsimBatchAbstract *batch) {
 	g_assert_true(xmi_msim_batch_abstract_stop(batch, NULL));
 	g_debug("message: batch stopped");
@@ -657,8 +684,8 @@ static gboolean stop_timeout(XmiMsimBatchAbstract *batch) {
 
 static void active_job_changed_stop_after_cb(XmiMsimBatchAbstract *batch, XmiMsimJob *active_job, SetupDataMulti *data) {
 	if (data->active_job_changed_called == data->action_after) {
-		// hook up timeout that will stop a job
-		g_timeout_add_seconds(1, (GSourceFunc) stop_timeout, batch);
+		// stop the batch as soon as this job's simulation is under way
+		schedule_batch_action(batch, active_job, (GSourceFunc) stop_timeout);
 	}
 }
 
@@ -715,8 +742,8 @@ static gboolean suspend_resume_timeout(XmiMsimBatchAbstract *batch) {
 
 static void active_job_changed_suspend_resume_after_cb(XmiMsimBatchAbstract *batch, XmiMsimJob *job, SetupDataMulti *data) {
 	if (data->active_job_changed_called == data->action_after) {
-		// hook up timeout that will suspend and resume a job
-		g_timeout_add_seconds(1, (GSourceFunc) suspend_resume_timeout, batch);
+		// suspend the batch as soon as this job's simulation is under way, resume it a second later
+		schedule_batch_action(batch, job, (GSourceFunc) suspend_resume_timeout);
 	}
 }
 
@@ -773,8 +800,8 @@ static gboolean suspend_stop_timeout(XmiMsimBatchAbstract *batch) {
 
 static void active_job_changed_suspend_stop_after_cb(XmiMsimBatchAbstract *batch, XmiMsimJob *active_job, SetupDataMulti *data) {
 	if (data->active_job_changed_called == data->action_after) {
-		// hook up timeout that will suspend and stop a job
-		g_timeout_add_seconds(1, (GSourceFunc) suspend_stop_timeout, batch);
+		// suspend the batch as soon as this job's simulation is under way, stop it a second later
+		schedule_batch_action(batch, active_job, (GSourceFunc) suspend_stop_timeout);
 	}
 }
 
