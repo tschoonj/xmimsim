@@ -134,6 +134,9 @@ int main(int argc, char **argv) {
 	ADD_OPTION("disable-escape-peaks", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_escape_peaks, "Disable escape peaks", NULL );
 	ADD_OPTION("enable-poisson", 0, 0, G_OPTION_ARG_NONE, &options->use_poisson, "Generate Poisson noise in the spectra", NULL );
 	ADD_OPTION("disable-poisson", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_poisson, "Disable the generating of spectral Poisson noise (default)", NULL );
+	// the GPU is no longer used: accepted and ignored, so that existing command lines keep working
+	ADD_OPTION("enable-gpu", 0, G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &options->use_gpu, "Ignored: the GPU is not used any more", NULL );
+	ADD_OPTION("disable-gpu", 0, G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_gpu, "Ignored: the GPU is not used any more", NULL );
 	ADD_OPTION("enable-advanced-compton", 0, 0, G_OPTION_ARG_NONE, &options->use_advanced_compton, "Enable advanced yet slower Compton simulation", NULL );
 	ADD_OPTION("disable-advanced-compton", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_advanced_compton, "Disable advanced yet slower Compton simulation (default)", NULL );
 	ADD_OPTION("custom-detector-response",0,0,G_OPTION_ARG_FILENAME, &options->custom_detector_response, "Use the supplied library for the detector response routine",NULL);

@@ -33,6 +33,7 @@ test_env.set('XMIMSIM_NON_EXISTENT_EXEC', xmimsim_exe.full_path() + '-bad')
 foreach name : ['xmso2csv', 'xmso2spe', 'xmsa2xmso', 'xmso2htm', 'xmso2xmsi']
   test_env.set(name.to_upper() + '_EXEC', tool_exes[name].full_path())
 endforeach
+test_env.set('XMIMSIM_PYMCA_EXEC', tool_exes['xmimsim-pymca'].full_path())
 # keep the tests away from anything installed on the system
 test_env.set('XMI_CATALOG_PATH', meson.project_source_root() / 'xml' + '/')
 test_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'src')
@@ -60,6 +61,7 @@ tests = {
   'test-xmimsim-main-CaSO4': {},
   'test-fluorescence-polarization': {},
   'test-version': {},
+  'test-ignored-options': {'depends': [xmimsim_exe, tool_exes['xmimsim-pymca']]},
   'test-hdf5-filenames': {'dependencies': [hdf5_dep]},
   'test-cubic-spline': {},
   'test-solid-angle': {},
