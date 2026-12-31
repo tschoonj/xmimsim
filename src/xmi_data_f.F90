@@ -1305,174 +1305,7 @@ ENDIF
 #undef CKTB
 
         DO j=1,nZs
-                Z2 = Zs(j)
-                DO line=KL1_LINE, M5P5_LINE, -1
-                        PK = 0.0_C_DOUBLE
-                        PL1 = 0.0_C_DOUBLE
-                        PL2 = 0.0_C_DOUBLE
-                        PL3 = 0.0_C_DOUBLE
-                        PM1 = 0.0_C_DOUBLE
-                        PM2 = 0.0_C_DOUBLE
-                        PM3 = 0.0_C_DOUBLE
-                        PM4 = 0.0_C_DOUBLE
-                        PM5 = 0.0_C_DOUBLE
-                        energy = LineEnergy(Z2, line)
-                        IF (energy .GE. EdgeEnergy(Z,K_SHELL)) &
-                                PK = CS_Photo_Partial(Z,K_SHELL,&
-                                energy)
-
-                        !no cascade
-                        PL1 = PL1_pure_kissel(Z,&
-                        energy)
-                        PL2 = PL2_pure_kissel(Z,&
-                        energy,PL1)
-                        PL3 = PL3_pure_kissel(Z,&
-                        energy,PL1,PL2)
-                        PM1 = PM1_pure_kissel(Z,&
-                        energy)
-                        PM2 = &
-                        PM2_pure_kissel(Z,&
-                        energy,PM1)
-                        PM3 = &
-                        PM3_pure_kissel(Z,&
-                        energy,PM1,PM2)
-                        PM4 = &
-                        PM4_pure_kissel(Z,&
-                        energy,&
-                        PM1,PM2,PM3)
-                        PM5 = &
-                        PM5_pure_kissel(Z,&
-                        energy,&
-                        PM1,PM2,PM3,PM4)
-
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,K_SHELL+1,j,ABS(line)) = PK
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,L1_SHELL+1,j,ABS(line)) = PL1
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,L2_SHELL+1,j,ABS(line)) = PL2
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,L3_SHELL+1,j,ABS(line)) = PL3
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,M1_SHELL+1,j,ABS(line)) = PM1
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,M2_SHELL+1,j,ABS(line)) = PM2
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,M3_SHELL+1,j,ABS(line)) = PM3
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,M4_SHELL+1,j,ABS(line)) = PM4
-                        precalc_xrf_cs(i,XMI_CASCADE_NONE,M5_SHELL+1,j,ABS(line)) = PM5
-
-                        !nonradiative only
-                        PL1 = PL1_auger_cascade_kissel(Z,&
-                        energy,PK)
-                        PL2 = PL2_auger_cascade_kissel(Z,&
-                        energy,PK,PL1)
-                        PL3 = PL3_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2)
-                        PM1 =&
-                        PM1_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK, PL1, PL2, PL3)
-                        PM2 = &
-                        PM2_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1)
-                        PM3 = &
-                        PM3_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2)
-                        PM4 = &
-                        PM4_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3)
-                        PM5 = &
-                        PM5_auger_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
-
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,K_SHELL+1,j,ABS(line)) = PK
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,L1_SHELL+1,j,ABS(line)) = PL1
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,L2_SHELL+1,j,ABS(line)) = PL2
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,L3_SHELL+1,j,ABS(line)) = PL3
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,M1_SHELL+1,j,ABS(line)) = PM1
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,M2_SHELL+1,j,ABS(line)) = PM2
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,M3_SHELL+1,j,ABS(line)) = PM3
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,M4_SHELL+1,j,ABS(line)) = PM4
-                        precalc_xrf_cs(i,XMI_CASCADE_NONRADIATIVE,M5_SHELL+1,j,ABS(line)) = PM5
-
-                        !radiative only
-                        PL1 = PL1_rad_cascade_kissel(Z,&
-                        energy,PK)
-                        PL2 = PL2_rad_cascade_kissel(Z,&
-                        energy,PK,PL1)
-                        PL3 = PL3_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2)
-                        PM1 =&
-                        PM1_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK, PL1, PL2, PL3)
-                        PM2 = &
-                        PM2_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1)
-                        PM3 = &
-                        PM3_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2)
-                        PM4 = &
-                        PM4_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3)
-                        PM5 = &
-                        PM5_rad_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
-
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,K_SHELL+1,j,ABS(line)) = PK
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,L1_SHELL+1,j,ABS(line)) = PL1
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,L2_SHELL+1,j,ABS(line)) = PL2
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,L3_SHELL+1,j,ABS(line)) = PL3
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,M1_SHELL+1,j,ABS(line)) = PM1
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,M2_SHELL+1,j,ABS(line)) = PM2
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,M3_SHELL+1,j,ABS(line)) = PM3
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,M4_SHELL+1,j,ABS(line)) = PM4
-                        precalc_xrf_cs(i,XMI_CASCADE_RADIATIVE,M5_SHELL+1,j,ABS(line)) = PM5
-
-                        !full cascade
-                        PL1 = PL1_full_cascade_kissel(Z,&
-                        energy,PK)
-                        PL2 = PL2_full_cascade_kissel(Z,&
-                        energy,PK,PL1)
-                        PL3 = PL3_full_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2)
-                        PM1 =&
-                        PM1_full_cascade_kissel(Z,&
-                        energy,&
-                        PK, PL1, PL2, PL3)
-                        PM2 = &
-                        PM2_full_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1)
-                        PM3 = &
-                        PM3_full_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2)
-                        PM4 = &
-                        PM4_full_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3)
-                        PM5 = &
-                        PM5_full_cascade_kissel(Z,&
-                        energy,&
-                        PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
-
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,K_SHELL+1,j,ABS(line)) = PK
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,L1_SHELL+1,j,ABS(line)) = PL1
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,L2_SHELL+1,j,ABS(line)) = PL2
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,L3_SHELL+1,j,ABS(line)) = PL3
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,M1_SHELL+1,j,ABS(line)) = PM1
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,M2_SHELL+1,j,ABS(line)) = PM2
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,M3_SHELL+1,j,ABS(line)) = PM3
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,M4_SHELL+1,j,ABS(line)) = PM4
-                        precalc_xrf_cs(i,XMI_CASCADE_FULL,M5_SHELL+1,j,ABS(line)) = PM5
-
-                ENDDO
+                CALL xmi_db_xrf_cs_pair(Z, Zs(j), precalc_xrf_cs(i,:,:,j,:))
         ENDDO
 ENDDO Zloop
 !$OMP END DO
@@ -1549,4 +1382,208 @@ DEALLOCATE(cdfs)
 !$OMP END PARALLEL
 
 ENDSUBROUTINE xmi_db_Z_independent
+! Photoionisation cross sections of the shells of element Z for the lines of
+! element Z2, for each cascade model: the part of the database that depends
+! on pairs of elements.
+SUBROUTINE xmi_db_xrf_cs_pair(Z, Z2, cs)
+IMPLICIT NONE
+INTEGER (C_INT), INTENT(IN) :: Z, Z2
+REAL (C_DOUBLE), DIMENSION(:,:,:), INTENT(OUT) :: cs
+INTEGER :: line
+REAL (KIND=C_DOUBLE) :: energy
+REAL (KIND=C_DOUBLE) :: PK, PL1, PL2, PL3, PM1, PM2, PM3, PM4, PM5
+
+        DO line=KL1_LINE, M5P5_LINE, -1
+                PK = 0.0_C_DOUBLE
+                PL1 = 0.0_C_DOUBLE
+                PL2 = 0.0_C_DOUBLE
+                PL3 = 0.0_C_DOUBLE
+                PM1 = 0.0_C_DOUBLE
+                PM2 = 0.0_C_DOUBLE
+                PM3 = 0.0_C_DOUBLE
+                PM4 = 0.0_C_DOUBLE
+                PM5 = 0.0_C_DOUBLE
+                energy = LineEnergy(Z2, line)
+                IF (energy .GE. EdgeEnergy(Z,K_SHELL)) &
+                        PK = CS_Photo_Partial(Z,K_SHELL,&
+                        energy)
+
+                !no cascade
+                PL1 = PL1_pure_kissel(Z,&
+                energy)
+                PL2 = PL2_pure_kissel(Z,&
+                energy,PL1)
+                PL3 = PL3_pure_kissel(Z,&
+                energy,PL1,PL2)
+                PM1 = PM1_pure_kissel(Z,&
+                energy)
+                PM2 = &
+                PM2_pure_kissel(Z,&
+                energy,PM1)
+                PM3 = &
+                PM3_pure_kissel(Z,&
+                energy,PM1,PM2)
+                PM4 = &
+                PM4_pure_kissel(Z,&
+                energy,&
+                PM1,PM2,PM3)
+                PM5 = &
+                PM5_pure_kissel(Z,&
+                energy,&
+                PM1,PM2,PM3,PM4)
+
+                cs(XMI_CASCADE_NONE,K_SHELL+1,ABS(line)) = PK
+                cs(XMI_CASCADE_NONE,L1_SHELL+1,ABS(line)) = PL1
+                cs(XMI_CASCADE_NONE,L2_SHELL+1,ABS(line)) = PL2
+                cs(XMI_CASCADE_NONE,L3_SHELL+1,ABS(line)) = PL3
+                cs(XMI_CASCADE_NONE,M1_SHELL+1,ABS(line)) = PM1
+                cs(XMI_CASCADE_NONE,M2_SHELL+1,ABS(line)) = PM2
+                cs(XMI_CASCADE_NONE,M3_SHELL+1,ABS(line)) = PM3
+                cs(XMI_CASCADE_NONE,M4_SHELL+1,ABS(line)) = PM4
+                cs(XMI_CASCADE_NONE,M5_SHELL+1,ABS(line)) = PM5
+
+                !nonradiative only
+                PL1 = PL1_auger_cascade_kissel(Z,&
+                energy,PK)
+                PL2 = PL2_auger_cascade_kissel(Z,&
+                energy,PK,PL1)
+                PL3 = PL3_auger_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2)
+                PM1 =&
+                PM1_auger_cascade_kissel(Z,&
+                energy,&
+                PK, PL1, PL2, PL3)
+                PM2 = &
+                PM2_auger_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1)
+                PM3 = &
+                PM3_auger_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2)
+                PM4 = &
+                PM4_auger_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3)
+                PM5 = &
+                PM5_auger_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
+
+                cs(XMI_CASCADE_NONRADIATIVE,K_SHELL+1,ABS(line)) = PK
+                cs(XMI_CASCADE_NONRADIATIVE,L1_SHELL+1,ABS(line)) = PL1
+                cs(XMI_CASCADE_NONRADIATIVE,L2_SHELL+1,ABS(line)) = PL2
+                cs(XMI_CASCADE_NONRADIATIVE,L3_SHELL+1,ABS(line)) = PL3
+                cs(XMI_CASCADE_NONRADIATIVE,M1_SHELL+1,ABS(line)) = PM1
+                cs(XMI_CASCADE_NONRADIATIVE,M2_SHELL+1,ABS(line)) = PM2
+                cs(XMI_CASCADE_NONRADIATIVE,M3_SHELL+1,ABS(line)) = PM3
+                cs(XMI_CASCADE_NONRADIATIVE,M4_SHELL+1,ABS(line)) = PM4
+                cs(XMI_CASCADE_NONRADIATIVE,M5_SHELL+1,ABS(line)) = PM5
+
+                !radiative only
+                PL1 = PL1_rad_cascade_kissel(Z,&
+                energy,PK)
+                PL2 = PL2_rad_cascade_kissel(Z,&
+                energy,PK,PL1)
+                PL3 = PL3_rad_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2)
+                PM1 =&
+                PM1_rad_cascade_kissel(Z,&
+                energy,&
+                PK, PL1, PL2, PL3)
+                PM2 = &
+                PM2_rad_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1)
+                PM3 = &
+                PM3_rad_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2)
+                PM4 = &
+                PM4_rad_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3)
+                PM5 = &
+                PM5_rad_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
+
+                cs(XMI_CASCADE_RADIATIVE,K_SHELL+1,ABS(line)) = PK
+                cs(XMI_CASCADE_RADIATIVE,L1_SHELL+1,ABS(line)) = PL1
+                cs(XMI_CASCADE_RADIATIVE,L2_SHELL+1,ABS(line)) = PL2
+                cs(XMI_CASCADE_RADIATIVE,L3_SHELL+1,ABS(line)) = PL3
+                cs(XMI_CASCADE_RADIATIVE,M1_SHELL+1,ABS(line)) = PM1
+                cs(XMI_CASCADE_RADIATIVE,M2_SHELL+1,ABS(line)) = PM2
+                cs(XMI_CASCADE_RADIATIVE,M3_SHELL+1,ABS(line)) = PM3
+                cs(XMI_CASCADE_RADIATIVE,M4_SHELL+1,ABS(line)) = PM4
+                cs(XMI_CASCADE_RADIATIVE,M5_SHELL+1,ABS(line)) = PM5
+
+                !full cascade
+                PL1 = PL1_full_cascade_kissel(Z,&
+                energy,PK)
+                PL2 = PL2_full_cascade_kissel(Z,&
+                energy,PK,PL1)
+                PL3 = PL3_full_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2)
+                PM1 =&
+                PM1_full_cascade_kissel(Z,&
+                energy,&
+                PK, PL1, PL2, PL3)
+                PM2 = &
+                PM2_full_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1)
+                PM3 = &
+                PM3_full_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2)
+                PM4 = &
+                PM4_full_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3)
+                PM5 = &
+                PM5_full_cascade_kissel(Z,&
+                energy,&
+                PK,PL1,PL2,PL3,PM1,PM2,PM3,PM4)
+
+                cs(XMI_CASCADE_FULL,K_SHELL+1,ABS(line)) = PK
+                cs(XMI_CASCADE_FULL,L1_SHELL+1,ABS(line)) = PL1
+                cs(XMI_CASCADE_FULL,L2_SHELL+1,ABS(line)) = PL2
+                cs(XMI_CASCADE_FULL,L3_SHELL+1,ABS(line)) = PL3
+                cs(XMI_CASCADE_FULL,M1_SHELL+1,ABS(line)) = PM1
+                cs(XMI_CASCADE_FULL,M2_SHELL+1,ABS(line)) = PM2
+                cs(XMI_CASCADE_FULL,M3_SHELL+1,ABS(line)) = PM3
+                cs(XMI_CASCADE_FULL,M4_SHELL+1,ABS(line)) = PM4
+                cs(XMI_CASCADE_FULL,M5_SHELL+1,ABS(line)) = PM5
+
+        ENDDO
+ENDSUBROUTINE xmi_db_xrf_cs_pair
+
+! The same for every absorber in Zabs and every line emitter in Zline, laid
+! out as precalc_xrf_cs in xmi_db_Z_specific: [nabs, 4, M5_SHELL+1, nline, |M5P5_LINE|]
+SUBROUTINE xmi_db_xrf_cs_pairs(ZabsPtr, nabs, ZlinePtr, nline, csPtr) &
+BIND(C,NAME='xmi_db_xrf_cs_pairs')
+IMPLICIT NONE
+TYPE (C_PTR), VALUE, INTENT(IN) :: ZabsPtr, ZlinePtr, csPtr
+INTEGER (C_INT), VALUE, INTENT(IN) :: nabs, nline
+INTEGER (C_INT), POINTER, DIMENSION(:) :: Zabs, Zline
+REAL (C_DOUBLE), POINTER, DIMENSION(:,:,:,:,:) :: cs
+INTEGER :: i, j
+
+CALL C_F_POINTER(ZabsPtr, Zabs, [nabs])
+CALL C_F_POINTER(ZlinePtr, Zline, [nline])
+CALL C_F_POINTER(csPtr, cs, [nabs, 4, M5_SHELL+1, nline, ABS(M5P5_LINE)])
+
+!$OMP PARALLEL DO DEFAULT(shared) PRIVATE(i,j) COLLAPSE(2)
+DO i=1,nabs
+        DO j=1,nline
+                CALL xmi_db_xrf_cs_pair(Zabs(i), Zline(j), cs(i,:,:,j,:))
+        ENDDO
+ENDDO
+!$OMP END PARALLEL DO
+ENDSUBROUTINE xmi_db_xrf_cs_pairs
+
 ENDMODULE xmimsim_data
