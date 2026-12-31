@@ -139,6 +139,9 @@ int main(int argc, char **argv) {
 	ADD_OPTION("set-threads",0,0,G_OPTION_ARG_INT, &options->omp_num_threads, "Sets the number of threads to NTHREADS (default=max)", "NTHREADS");
 	ADD_OPTION("verbose", 'v', 0, G_OPTION_ARG_NONE, &options->verbose, "Verbose mode", NULL );
 	ADD_OPTION("very-verbose", 'V', 0, G_OPTION_ARG_NONE, &options->extra_verbose, "Even more verbose mode", NULL );
+	// the GPU is no longer used: accepted and ignored, so that existing command lines keep working
+	ADD_OPTION("enable-gpu", 0, G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &options->use_gpu, "Ignored: the GPU is not used any more", NULL );
+	ADD_OPTION("disable-gpu", 0, G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &options->use_gpu, "Ignored: the GPU is not used any more", NULL );
 	ADD_OPTION("version", 0, 0, G_OPTION_ARG_NONE, &version, "Display version information", NULL );
 	ADD_OPTION(G_OPTION_REMAINING, 0, 0, G_OPTION_ARG_FILENAME_ARRAY, &filenames, "xmsi-file", NULL);
 
