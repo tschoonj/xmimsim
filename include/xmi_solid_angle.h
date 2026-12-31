@@ -33,6 +33,7 @@ struct _xmi_solid_angle {
 	double *grid_dims_theta_vals;
 };
 
+// implemented in Fortran (xmi_solid_angle_f.F90)
 void xmi_solid_angle_calculation(xmi_inputFPtr inputFPtr, xmi_solid_angle **solid_angle, xmi_main_options *options);
 
 void xmi_free_solid_angle(xmi_solid_angle *solid_angle);
