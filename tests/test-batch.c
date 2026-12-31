@@ -839,6 +839,8 @@ int main(int argc, char *argv[]) {
 	gchar data_file[] = HDF5_DATA_DIR "/xmimsimdata-" COMPOUND "\u03B1.h5";
 	//if (g_access(data_file, R_OK) != 0)
 		g_assert(xmi_db(data_file, cd->Elements, cd->nElements));
+	// it was created under the UTF-8 name, which GLib converts to UTF-16 itself on Windows
+	g_assert_true(g_file_test(data_file, G_FILE_TEST_IS_REGULAR));
 
 	g_test_add("/single-batch/constructor-args",
 			SetupDataSingle,
