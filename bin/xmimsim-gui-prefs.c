@@ -22,7 +22,6 @@
 #include "xmimsim-gui-utils.h"
 #include "xmimsim-gui-options-box.h"
 #include "xmi_detector.h"
-#include "xmi_solid_angle.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <xmi_aux.h>
@@ -79,10 +78,7 @@ static void import_hdf5_data_cb(GtkWidget *window, int kind) {
 
 	filter = gtk_file_filter_new();
 	gtk_file_filter_add_custom(filter, GTK_FILE_FILTER_FILENAME, hdf5_file_filter, GINT_TO_POINTER(kind), NULL);
-	if (kind == XMI_HDF5_SOLID_ANGLES) {
-		gtk_file_filter_set_name(filter,"XMI-MSIM Solid angles file");
-	}
-	else if (kind == XMI_HDF5_ESCAPE_RATIOS) {
+	if (kind == XMI_HDF5_ESCAPE_RATIOS) {
 		gtk_file_filter_set_name(filter,"XMI-MSIM Escape ratios file");
 	}
 	dialog = xmi_msim_gui_file_chooser_dialog_new ("Open XMI-MSIM HDF5 file",
@@ -106,20 +102,7 @@ static void import_hdf5_data_cb(GtkWidget *window, int kind) {
 		xmi_msim_gui_file_chooser_dialog_destroy(dialog);
 		char *target = NULL;
 		GtkWidget *message_dialog;
-		if (kind == XMI_HDF5_SOLID_ANGLES) {
-			if (xmi_get_solid_angle_file(&target, 1) == 0) {
-				message_dialog = gtk_message_dialog_new(GTK_WINDOW(window),
-				GTK_DIALOG_DESTROY_WITH_PARENT,
-				GTK_MESSAGE_ERROR,
-				GTK_BUTTONS_CLOSE,
-				"Could not determine the location of the solid angle grids file."
-	       			);
-	     			gtk_dialog_run(GTK_DIALOG(message_dialog));
-	     			gtk_widget_destroy(message_dialog);
-	     			return;
-			}
-		}
-		else if (kind == XMI_HDF5_ESCAPE_RATIOS) {
+		if (kind == XMI_HDF5_ESCAPE_RATIOS) {
 			if (xmi_get_escape_ratios_file(&target, 1) == 0) {
 				message_dialog = gtk_message_dialog_new(GTK_WINDOW(window),
 				GTK_DIALOG_DESTROY_WITH_PARENT,
@@ -168,29 +151,8 @@ static void import_hdf5_data_cb(GtkWidget *window, int kind) {
 }
 
 
-static void import_solid_angles_clicked_cb(GtkWidget *button, GtkWidget *window) {
-	import_hdf5_data_cb(window, XMI_HDF5_SOLID_ANGLES);
-}
-
 static void import_escape_ratios_clicked_cb(GtkWidget *button, GtkWidget *window) {
 	import_hdf5_data_cb(window, XMI_HDF5_ESCAPE_RATIOS);
-}
-
-static void delete_solid_angles_clicked_cb(GtkWidget *button, gpointer data) {
-	GtkWidget *window = (GtkWidget *) data;
-
-	//generate dialog
-	GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(window), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO,
-		"Are you certain you want to delete the solid angles HDF5 file? This operation cannot be undone!");
-	gint rv = gtk_dialog_run(GTK_DIALOG(dialog));
-	if (rv == GTK_RESPONSE_YES) {
-		//delete the file
-		char *file=NULL;
-		xmi_get_solid_angle_file(&file, 0);
-		g_unlink(file);
-		g_free(file);
-	}
-	gtk_widget_destroy(dialog);
 }
 
 static void delete_escape_ratios_clicked_cb(GtkWidget *button, gpointer data) {
@@ -1209,16 +1171,6 @@ static GtkWidget* create_dialog(void) {
 	GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
 	gtk_box_set_homogeneous(GTK_BOX(hbox), FALSE);
 	GtkWidget *button = gtk_button_new_from_icon_name("edit-delete", GTK_ICON_SIZE_BUTTON);
-	label = gtk_label_new("Remove the solid angles HDF5 file");
-	gtk_box_pack_start(GTK_BOX(hbox), label, FALSE, FALSE, 1);
-	gtk_widget_set_tooltip_text(label,"It is recommended to remove this file when a definitive uninstallation of XMI-MSIM is required, or when this file got somehow corrupted.");
-	gtk_box_pack_end(GTK_BOX(hbox), button, FALSE, FALSE, 1);
-	gtk_box_pack_start(GTK_BOX(superframe), hbox, FALSE, FALSE, 3);
-	g_signal_connect(G_OBJECT(button), "clicked", G_CALLBACK(delete_solid_angles_clicked_cb), (gpointer) window);
-
-	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-	gtk_box_set_homogeneous(GTK_BOX(hbox), FALSE);
-	button = gtk_button_new_from_icon_name("edit-delete", GTK_ICON_SIZE_BUTTON);
 	label = gtk_label_new("Remove the escape ratios HDF5 file");
 	gtk_widget_set_tooltip_text(label,"It is recommended to remove this file when a definitive uninstallation of XMI-MSIM is required, or when this file got somehow corrupted.");
 	gtk_box_pack_start(GTK_BOX(hbox), label, FALSE, FALSE, 1);
@@ -1227,16 +1179,6 @@ static GtkWidget* create_dialog(void) {
 	g_signal_connect(G_OBJECT(button), "clicked", G_CALLBACK(delete_escape_ratios_clicked_cb), (gpointer) window);
 
 	gtk_box_pack_start(GTK_BOX(superframe), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 3);
-
-	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-	gtk_box_set_homogeneous(GTK_BOX(hbox), FALSE);
-	button = gtk_button_new_from_icon_name("document-open", GTK_ICON_SIZE_BUTTON);
-	label = gtk_label_new("Import solid angle grids");
-	gtk_widget_set_tooltip_text(label,"Use this feature to import solid angle grids into your personal default HDF5 file.");
-	gtk_box_pack_start(GTK_BOX(hbox), label, FALSE, FALSE, 1);
-	gtk_box_pack_end(GTK_BOX(hbox), button, FALSE, FALSE, 1);
-	gtk_box_pack_start(GTK_BOX(superframe), hbox, FALSE, FALSE, 3);
-	g_signal_connect(G_OBJECT(button), "clicked", G_CALLBACK(import_solid_angles_clicked_cb), (gpointer) window);
 
 	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
 	gtk_box_set_homogeneous(GTK_BOX(hbox), FALSE);

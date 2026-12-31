@@ -41,7 +41,6 @@ TYPE, BIND(C) :: xmi_solid_angleC
         INTEGER (C_LONG) :: grid_dims_theta_n
         TYPE (C_PTR) :: grid_dims_r_vals
         TYPE (C_PTR) :: grid_dims_theta_vals
-        TYPE (C_PTR) :: xmi_input_string
 ENDTYPE
 
 
@@ -256,14 +255,13 @@ SUBROUTINE xmi_solid_angle_inputs_f(inputFPtr, solid_anglePtr)
 ENDSUBROUTINE xmi_solid_angle_inputs_f
 
 FUNCTION xmi_solid_angle_calculation_f(inputFPtr,&
-solid_anglePtr,input_string,options)&
+solid_anglePtr,options)&
 BIND(C,NAME='xmi_solid_angle_calculation_f')&
 RESULT(rv)
         IMPLICIT NONE
 
         TYPE (C_PTR), VALUE, INTENT(IN) :: inputFPtr
         TYPE (C_PTR), INTENT(INOUT) :: solid_anglePtr
-        TYPE (C_PTR), VALUE, INTENT(IN) :: input_string
         TYPE (xmi_main_options), INTENT(IN) :: options
         TYPE (xmi_solid_angleC), POINTER :: solid_angle
         TYPE (xmi_input), POINTER :: inputF
@@ -291,8 +289,6 @@ RESULT(rv)
                 grid_dims_theta_vals, [solid_angle%grid_dims_theta_n])
         CALL C_F_POINTER(solid_angle%solid_angles, solid_angles, &
                 [solid_angle%grid_dims_r_n, solid_angle%grid_dims_theta_n])
-
-        solid_angle%xmi_input_string = input_string
 
         a = inputF%detector%detector_radius
         c = inputF%detector%collimator_radius
@@ -471,7 +467,7 @@ BIND(C,NAME='xmi_solid_angle_exact') RESULT(rv)
         ENDIF
 ENDFUNCTION xmi_solid_angle_exact
 
-FUNCTION xmi_get_solid_angle(solid_angles, inputF, detector_solid_angle, rng,&
+FUNCTION xmi_get_solid_angle(solid_angles, inputF, detector_solid_angle,&
 coords)&
 RESULT(rv)
         !let's use some of that cool Fortran 2003 floating point exception
@@ -485,7 +481,6 @@ RESULT(rv)
         TYPE (xmi_solid_angle), INTENT(IN) :: solid_angles
         TYPE (xmi_input), INTENT(IN) :: inputF
         REAL (C_DOUBLE), INTENT(OUT) :: detector_solid_angle
-        TYPE (easy_rng), INTENT(IN) :: rng
         REAL (C_DOUBLE), DIMENSION(3), INTENT(IN) :: coords
         REAL (C_DOUBLE) :: r, theta
         REAL (C_DOUBLE), DIMENSION(3) :: dirv
@@ -544,7 +539,6 @@ RESULT(rv)
 
         IF (pos_1 == -1 .OR. pos_2 == -1) THEN
                 !outside the grid: evaluate the kernel directly
-                !(rng is no longer used)
                 detector_solid_angle = xmi_solid_angle_exact(&
                 inputF%detector%detector_radius,&
                 inputF%detector%collimator_radius,&

@@ -242,7 +242,7 @@ xmi_output* run_main(const char *compound) {
 	g_assert(xmi_start_random_acquisition() == 1);
 
 	// run the actual calculation
-	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
+	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 
 	// check solid_angle_def is not NULL
 	g_assert(solid_angle_def != NULL);

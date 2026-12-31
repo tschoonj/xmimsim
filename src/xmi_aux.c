@@ -294,9 +294,6 @@ static herr_t xmi_read_single_hdf5_group2(hid_t g_id, const char *name, const H5
 	if (chd->kind == XMI_HDF5_ESCAPE_RATIOS && xmi_check_escape_ratios_match(temp_input, chd->temp_input) == 1) {
 		rv = 1;
 	}
-	else if (chd->kind == XMI_HDF5_SOLID_ANGLES && xmi_check_solid_angle_match(temp_input, chd->temp_input) == 1) {
-		rv = 1;
-	}
 	xmi_input_free(temp_input);
 	return rv;
 }
@@ -418,13 +415,7 @@ int xmi_copy_between_hdf5_files(int kind, char *file_from, char *file_to, char *
 	H5Tclose(atype);
 	H5Aclose(attribute_id);
 
-	if (kind == XMI_HDF5_SOLID_ANGLES && g_strcmp0(xmi_kind, "XMI_HDF5_SOLID_ANGLES") != 0) {
-		g_fprintf(stderr,"XMI-MSIM HDF5 file %s has wrong kind attribute\n", file_from);
-		g_fprintf(stderr, "Expected XMI_HDF5_SOLID_ANGLES but found %s\n", xmi_kind);
-		H5Fclose(file_from_id);
-		return -1;
-	}
-	else if (kind == XMI_HDF5_ESCAPE_RATIOS && g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") != 0) {
+	if (kind == XMI_HDF5_ESCAPE_RATIOS && g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") != 0) {
 		g_fprintf(stderr,"XMI-MSIM HDF5 file %s has wrong kind attribute\n", file_from);
 		g_fprintf(stderr, "Expected XMI_HDF5_ESCAPE_RATIOS but found %s\n", xmi_kind);
 		H5Fclose(file_from_id);
@@ -446,12 +437,7 @@ int xmi_copy_between_hdf5_files(int kind, char *file_from, char *file_to, char *
 	H5Aread(attribute_id, H5T_NATIVE_DOUBLE, &version);
 	H5Aclose(attribute_id);
 
-	if (kind == XMI_HDF5_SOLID_ANGLES && version < XMI_SOLID_ANGLES_MIN_VERSION) {
-		g_fprintf(stderr, "Solid angles file %s is not compatible with this version of XMI-MSIM\n", file_from);
-		H5Fclose(file_from_id);
-		return -1;
-	}
-	else if (kind == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
+	if (kind == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
 		g_fprintf(stderr, "Escape ratios file %s is not compatible with this version of XMI-MSIM\n", file_from);
 		H5Fclose(file_from_id);
 		return -1;
@@ -484,13 +470,7 @@ int xmi_copy_between_hdf5_files(int kind, char *file_from, char *file_to, char *
 	H5Tclose(atype);
 	H5Aclose(attribute_id);
 
-	if (kind == XMI_HDF5_SOLID_ANGLES && g_strcmp0(xmi_kind, "XMI_HDF5_SOLID_ANGLES") != 0) {
-		g_fprintf(stderr,"XMI-MSIM HDF5 file %s has wrong kind attribute\n", file_to);
-		g_fprintf(stderr, "Expected XMI_HDF5_SOLID_ANGLES but found %s\n", xmi_kind);
-		H5Fclose(file_to_id);
-		return -1;
-	}
-	else if (kind == XMI_HDF5_ESCAPE_RATIOS && g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") != 0) {
+	if (kind == XMI_HDF5_ESCAPE_RATIOS && g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") != 0) {
 		g_fprintf(stderr,"XMI-MSIM HDF5 file %s has wrong kind attribute\n", file_to);
 		g_fprintf(stderr, "Expected XMI_HDF5_ESCAPE_RATIOS but found %s\n", xmi_kind);
 		H5Fclose(file_to_id);
@@ -511,12 +491,7 @@ int xmi_copy_between_hdf5_files(int kind, char *file_from, char *file_to, char *
 	H5Aread(attribute_id, H5T_NATIVE_DOUBLE, &version);
 	H5Aclose(attribute_id);
 
-	if (kind == XMI_HDF5_SOLID_ANGLES && version < XMI_SOLID_ANGLES_MIN_VERSION) {
-		g_fprintf(stderr, "Solid angles file %s is not compatible with this version of XMI-MSIM\n", file_to);
-		H5Fclose(file_to_id);
-		return -1;
-	}
-	else if (kind == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
+	if (kind == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
 		g_fprintf(stderr, "Escape ratios file %s is not compatible with this version of XMI-MSIM\n", file_to);
 		H5Fclose(file_to_id);
 		return -1;
@@ -572,10 +547,7 @@ int xmi_get_hdf5_kind(char *name) {
 
 	int rv = XMI_HDF5_INVALID;
 
-	if (g_strcmp0(xmi_kind, "XMI_HDF5_SOLID_ANGLES") == 0) {
-		rv = XMI_HDF5_SOLID_ANGLES;
-	}
-	else if (g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") == 0) {
+	if (g_strcmp0(xmi_kind, "XMI_HDF5_ESCAPE_RATIOS") == 0) {
 		rv = XMI_HDF5_ESCAPE_RATIOS;
 	}
 	else if (g_strcmp0(xmi_kind, "XMI_HDF5_DATA") == 0) {
@@ -594,11 +566,7 @@ int xmi_get_hdf5_kind(char *name) {
 	H5Aread(attribute_id, H5T_NATIVE_DOUBLE, &version);
 	H5Aclose(attribute_id);
 
-	if (rv == XMI_HDF5_SOLID_ANGLES && version < XMI_SOLID_ANGLES_MIN_VERSION) {
-		H5Fclose(file_id);
-		return XMI_HDF5_INVALID;
-	}
-	else if (rv == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
+	if (rv == XMI_HDF5_ESCAPE_RATIOS && version < XMI_ESCAPE_RATIOS_MIN_VERSION) {
 		H5Fclose(file_id);
 		return XMI_HDF5_INVALID;
 	}

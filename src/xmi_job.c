@@ -780,7 +780,6 @@ static void xmimsim_child_watcher_cb(GPid gpid, gint status, XmiMsimJob *job) {
 
 #define XMI_STRNCMP(string1, string2) strncmp(string1, string2, strlen(string2))
 
-#define SOLID_ANGLE_GRID_ALREADY_PRESENT "Solid angle grid already present in "
 #define SOLID_ANGLE_GRID_REDUNDANT "Operating in brute-force mode: solid angle grid is redundant"
 #define SOLID_ANGLE_GRID_PRECALCULATING "Precalculating solid angle grid"
 #define SOLID_ANGLE_GRID_FINISHED "Solid angle calculation finished"
@@ -798,12 +797,7 @@ static gboolean process_stdout_channel_string(XmiMsimJob *job, gchar *string) {
 	char *buffer;
 
 	//solid angles
-	if(XMI_STRNCMP(string, SOLID_ANGLE_GRID_ALREADY_PRESENT) == 0) {
-		g_signal_emit(job, signals[PROGRESS_EVENT], 0, XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE, 1.0);
-		g_signal_emit(job, signals[SPECIAL_EVENT], 0, XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE, "Solid angle grid loaded from file");
-		return TRUE;
-	}
-	else if (XMI_STRNCMP(string, SOLID_ANGLE_GRID_REDUNDANT) == 0) {
+	if (XMI_STRNCMP(string, SOLID_ANGLE_GRID_REDUNDANT) == 0) {
 		g_signal_emit(job, signals[PROGRESS_EVENT], 0, XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE, 1.0);
 		g_signal_emit(job, signals[SPECIAL_EVENT], 0, XMI_MSIM_JOB_SPECIAL_EVENT_SOLID_ANGLE, "Solid angle grid redundant");
 		return TRUE;
