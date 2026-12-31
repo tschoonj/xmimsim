@@ -316,7 +316,7 @@ SUBROUTINE xmi_variance_reduction(photon, inputF, hdf5F, rng)
         !       Calculate detector solid angle
         !
         photon%detector_solid_angle_not_found = xmi_get_solid_angle(photon%solid_angle,&
-        inputF,detector_solid_angle,rng,photon%coords)+&
+        inputF,detector_solid_angle,photon%coords)+&
         photon%detector_solid_angle_not_found
 #if DEBUG == 1
         WRITE (6,'(A,ES14.5)') 'detector_solid_angle:',&

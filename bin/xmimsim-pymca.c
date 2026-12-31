@@ -315,7 +315,7 @@ int main(int argc, char **argv) {
 
 		if (options->verbose)
 			g_fprintf(stdout,"Precalculating solid angle grid\n");
-		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
+		xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 		//launch simulation
 		if (options->verbose)
 			g_fprintf(stdout,"Simulating interactions\n");
@@ -430,7 +430,7 @@ int main(int argc, char **argv) {
 
 	if (options->verbose)
 		g_fprintf(stdout,"Precalculating solid angle grid\n");
-	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, NULL, options);
+	xmi_solid_angle_calculation(inputFPtr, &solid_angle_def, options);
 
 	//everything is read in... start iteration
 	i = 0;

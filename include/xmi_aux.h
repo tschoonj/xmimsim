@@ -95,8 +95,8 @@ void xmi_init_hdf5(void);
 enum {
 	XMI_HDF5_INVALID = 0,
 	XMI_HDF5_DATA,
-	XMI_HDF5_SOLID_ANGLES,
-	XMI_HDF5_ESCAPE_RATIOS
+	/* 2 was XMI_HDF5_SOLID_ANGLES: the grid is no longer stored in a file */
+	XMI_HDF5_ESCAPE_RATIOS = 3
 };
 
 int xmi_copy_between_hdf5_files(int kind, char *file_from, char *file_to, char **groups, int force);

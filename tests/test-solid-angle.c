@@ -79,7 +79,7 @@ int main(int argc, char *argv[]) {
 	xmi_main_options *options = xmi_main_options_new();
 	options->omp_num_threads = xmi_omp_get_max_threads();
 	xmi_solid_angle *solid_angle = NULL;
-	xmi_solid_angle_calculation(inputFPtr, &solid_angle, NULL, options);
+	xmi_solid_angle_calculation(inputFPtr, &solid_angle, options);
 	g_assert(solid_angle != NULL);
 	g_assert_cmpint(solid_angle->grid_dims_r_n, ==, 1024);
 	g_assert_cmpint(solid_angle->grid_dims_theta_n, ==, 1024);
