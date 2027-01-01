@@ -70,6 +70,7 @@ tests = {
     '-DTRANSMISSION_FILE="@0@"'.format(meson.current_source_dir() / 'transmission-efficiency.txt'),
   ]},
   'test-gobject': {},
+  'test-db-add-elements': {'dependencies': [hdf5_dep], 'timeout': 900},
   'test-job': {'depends': [xmimsim_exe], 'timeout': 1800},
   'test-job-lifecycle': {'depends': [test_helper_exe]},
   'test-batch': {'depends': [xmimsim_exe, tool_exes['xmimsim-db']], 'timeout': 3600,
